@@ -657,7 +657,7 @@ static void paste_annotation_text(HWND hwnd) {
 /* Keep one empty window for F1. The message-only daemon cannot receive
  * Explorer's top-level TaskbarCreated broadcast. */
 static void create_capture_window(HINSTANCE instance, int i) {
-    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, OVERLAY_CLASS, L"sniplite",
+    HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, OVERLAY_CLASS, L"SnipLink",
                                      WS_POPUP, 0, 0, 1, 1, NULL, NULL, instance, NULL);
     capture_windows[i] = hwnd;
     if (!i && hwnd && taskbar_created)
@@ -896,7 +896,7 @@ bool win_overlay_register_class(HINSTANCE instance) {
 static HWND gpu_window(int i) {
     if (!gpu_windows[i])
         gpu_windows[i] = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
-                                         OVERLAY_CLASS, L"sniplite", WS_POPUP, 0, 0, 1, 1,
+                                         OVERLAY_CLASS, L"SnipLink", WS_POPUP, 0, 0, 1, 1,
                                          NULL, NULL, GetModuleHandleW(NULL), NULL);
     return gpu_windows[i];
 }
@@ -1000,7 +1000,7 @@ bool win_overlay_open(win_context_t *win) {
                 return false;
         } else {
             DWORD style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | (layered ? WS_EX_LAYERED : 0);
-            hwnd = CreateWindowExW(style, OVERLAY_CLASS, L"sniplite", WS_POPUP, x, y,
+            hwnd = CreateWindowExW(style, OVERLAY_CLASS, L"SnipLink", WS_POPUP, x, y,
                                     slot->pixel_width, slot->pixel_height, NULL, NULL, win->instance, NULL);
             if (!hwnd) return false;
             if (!layered) capture_windows[i] = hwnd;

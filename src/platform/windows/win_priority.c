@@ -12,7 +12,7 @@ static struct {
     HWND target;
     HANDLE thread, ready, stop;
     SRWLOCK lock;
-    DWORD keys[SNIP_HOTKEY_COUNT];
+    DWORD keys[SNIPLINK_HOTKEY_COUNT];
     bool installed, held[256];
     /* Owned exclusively by the input thread. */
     HHOOK hook;
@@ -63,13 +63,13 @@ static LRESULT CALLBACK shortcut(int code, WPARAM msg, LPARAM data) {
             if (!up && TryAcquireSRWLockShared(&priority.lock)) {
                 DWORD binding = 0;
                 int i = 0;
-                for (; i < SNIP_HOTKEY_COUNT; ++i) {
+                for (; i < SNIPLINK_HOTKEY_COUNT; ++i) {
                     if (HIWORD(priority.keys[i]) != key) continue;
                     if (!binding) binding = MAKELONG(modifiers(), key);
                     if (priority.keys[i] == binding) break;
                 }
                 ReleaseSRWLockShared(&priority.lock);
-                if (i < SNIP_HOTKEY_COUNT && PostMessageW(priority.target, WM_HOTKEY, i + 1, binding)) {
+                if (i < SNIPLINK_HOTKEY_COUNT && PostMessageW(priority.target, WM_HOTKEY, i + 1, binding)) {
                     priority.held[key] = true;
                     return 1;
                 }
@@ -146,7 +146,7 @@ bool win_priority_sync(HWND target, const DWORD *keys) {
     ReleaseSRWLockExclusive(&priority.lock);
     if (priority.thread) return true;
     bool any = false;
-    for (int i = 0; i < SNIP_HOTKEY_COUNT; ++i) any |= keys[i] != 0;
+    for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i) any |= keys[i] != 0;
     if (!any) return false;
     memset(priority.held, 0, sizeof(priority.held));
     priority.target = target;

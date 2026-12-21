@@ -148,3 +148,129 @@ test "Umi-OCR requires an IP literal and a decimal TCP port" {
         try equal("127.0.0.1:1224", cfg.umi_ocr_address.slice());
     }
 }
+
+test "SnipLink defaults, Mac labels, command mapping and reset" {
+    const actions = @import("core/action.zig");
+    const types = @import("platform/platform.zig");
+    const capture = @backingInt(config.HotkeySlot.capture);
+    const ocr = @backingInt(config.HotkeySlot.ocr);
+    var cfg = config.Config{};
+    var buf: [32]u8 = undefined;
+    try equal("Alt+W", cfg.effective_key(null, capture));
+    try equal(if (@import("builtin").os.tag == .macos) "Option+W" else "Alt+W", config.Hotkey.display(cfg.hotkey_slice(capture), &buf));
+    const key = config.Hotkey.parse(cfg.hotkey_slice(capture)).?;
+    try expect(key.key == 'W' and key.modifiers == types.MOD_ALT);
+    try expect(std.meta.eql(key, config.Hotkey.parse("Option+W").?));
+    try expect(actions.command(.capture) == .capture and actions.command(.ocr) == .ocr_show);
+    try equal(if (features.ocr) "Alt+C" else "None", cfg.effective_key(null, ocr));
+    const recognition = config.Hotkey.parse(cfg.hotkey_slice(ocr)).?;
+    try expect(recognition.key == 'C' and recognition.modifiers == types.MOD_ALT);
+    const history = @backingInt(config.HotkeySlot.clipboard_history);
+    try expect(history == 13 and actions.CLI_HOTKEY_COUNT == 13 and actions.command(.clipboard_history) == null);
+    try expect((@import("core/cli.zig").Request{}).keys.len == 13);
+    const history_key = config.Hotkey.parse(cfg.hotkey_slice(history)).?;
+    try expect(history_key.key == 'V' and history_key.modifiers == (types.MOD_ALT | types.MOD_SHIFT));
+    try equal(if (@import("builtin").os.tag == .macos) "Option+Shift+V" else "Alt+Shift+V", config.Hotkey.display(cfg.hotkey_slice(history), &buf));
+    cfg.set_hotkey(history, "None");
+    cfg.set_hotkey(capture, "F8");
+    cfg.set_hotkey(ocr, "None");
+    cfg.restore_page_defaults(6);
+    try equal("Alt+W", cfg.hotkey_slice(capture));
+    try equal("Alt+C", cfg.hotkey_slice(ocr));
+    try equal("Alt+Shift+V", cfg.hotkey_slice(history));
+    try equal("Shift+F4", cfg.hotkey_slice(@backingInt(config.HotkeySlot.ocr_copy)));
+}
+
+test "legacy defaults upgrade once and respect manual rebindings" {
+    if (!features.ocr) return;
+    const capture = @backingInt(config.HotkeySlot.capture);
+    const ocr = @backingInt(config.HotkeySlot.ocr);
+    const raw = "[sniplite]\r\nhotkey=F1\r\nocr_hotkey=F4\r\ncustom=stay\r\n[other]\r\nvalue=1\r\n";
+    var cfg = config.Config{};
+    ini.parse(&cfg, raw);
+    try equal("Alt+W", cfg.hotkey_slice(capture));
+    try equal("Alt+C", cfg.hotkey_slice(ocr));
+    var buf: [8192]u8 = undefined;
+    const upgraded = try ini.merge(&cfg, &cfg, raw, &buf);
+    try expect(std.mem.indexOf(u8, upgraded, "sniplink_hotkeys=2\r\n[other]") != null);
+    try expect(std.mem.indexOf(u8, upgraded, "ocr_hotkey=Alt+C\r\ncustom=stay") != null);
+    const baseline = cfg;
+    cfg.set_hotkey(capture, "F1");
+    cfg.set_hotkey(ocr, "F4");
+    var second: [8192]u8 = undefined;
+    const reverted = try ini.merge(&cfg, &baseline, upgraded, &second);
+    var reloaded = config.Config{};
+    ini.parse(&reloaded, reverted);
+    try equal("F1", reloaded.hotkey_slice(capture));
+    try equal("F4", reloaded.hotkey_slice(ocr));
+
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nhotkey=Alt+W\nocr_hotkey=F4\n");
+    try equal("Alt+W", cfg.hotkey_slice(capture));
+    try equal("Alt+C", cfg.hotkey_slice(ocr));
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nhotkey=F9\nocr_hotkey=None\n");
+    try equal("F9", cfg.hotkey_slice(capture));
+    try equal("None", cfg.hotkey_slice(ocr));
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nhotkey=F1\nocr_hotkey=F4\npin_hotkey=Alt+W\npick_hotkey=Alt+C\n");
+    try equal("F1", cfg.hotkey_slice(capture));
+    try equal("F4", cfg.hotkey_slice(ocr));
+    try equal("Alt+W", cfg.hotkey_slice(@backingInt(config.HotkeySlot.pin)));
+    try equal("Alt+C", cfg.hotkey_slice(@backingInt(config.HotkeySlot.color_pick)));
+}
+
+test "2.0.1 upgrades only Shift+C and preserves explicit legacy keys and newer edits" {
+    if (!features.ocr) return;
+    const capture = @backingInt(config.HotkeySlot.capture);
+    const ocr = @backingInt(config.HotkeySlot.ocr);
+    const raw = "[sniplite]\nsniplink_hotkeys=\"1\"\nhotkey=F1\nocr_hotkey=Shift+C\nrecord_hotkey=Ctrl+Shift+R\nextra=1\n";
+    var cfg = config.Config{};
+    ini.parse(&cfg, raw);
+    try equal("F1", cfg.hotkey_slice(capture));
+    try equal("Alt+C", cfg.hotkey_slice(ocr));
+    var buf: [8192]u8 = undefined;
+    const upgraded = try ini.merge(&cfg, &cfg, raw, &buf);
+    try equal("[sniplite]\nsniplink_hotkeys=\"2\"\nhotkey=F1\nocr_hotkey=Alt+C\nrecord_hotkey=Ctrl+Shift+R\nextra=1\n", upgraded);
+    var next: [8192]u8 = undefined;
+    try equal(upgraded, try ini.merge(&cfg, &cfg, upgraded, &next));
+    const baseline = cfg;
+    cfg.set_hotkey(ocr, "Shift+C");
+    const custom = try ini.merge(&cfg, &baseline, upgraded, &next);
+    cfg = .{};
+    ini.parse(&cfg, custom);
+    try equal("Shift+C", cfg.hotkey_slice(ocr));
+
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nocr_hotkey=F4\nhotkey=F1\nsniplink_hotkeys=1\n");
+    try equal("F1", cfg.hotkey_slice(capture));
+    try equal("F4", cfg.hotkey_slice(ocr));
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nsniplink_hotkeys=1\nocr_hotkey=Shift+C\npin_hotkey=Alt+C\n");
+    try equal("F4", cfg.hotkey_slice(ocr));
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nsniplink_hotkeys=1\nocr_hotkey=Shift+C\npin_hotkey=Alt+C\npick_hotkey=F4\n");
+    try equal("None", cfg.hotkey_slice(ocr));
+}
+
+test "clipboard history shortcut respects existing shortcuts, manual changes and opt-out" {
+    const history = @backingInt(config.HotkeySlot.clipboard_history);
+    const raw = "[sniplite]\nsniplink_hotkeys=1\npin_hotkey=Shift+Option+V\n";
+    var cfg = config.Config{};
+    ini.parse(&cfg, raw);
+    try equal("None", cfg.hotkey_slice(history));
+    try equal("Alt+Shift+V", cfg.hotkey_slice(@backingInt(config.HotkeySlot.pin)));
+    var buf: [8192]u8 = undefined;
+    const upgraded = try ini.merge(&cfg, &cfg, raw, &buf);
+    try expect(std.mem.indexOf(u8, upgraded, "clipboard_history_hotkey=None") != null);
+    const baseline = cfg;
+    cfg.set_hotkey(history, "Ctrl+F9");
+    var next: [8192]u8 = undefined;
+    const edited = try ini.merge(&cfg, &baseline, upgraded, &next);
+    cfg = .{};
+    ini.parse(&cfg, edited);
+    try equal("Ctrl+F9", cfg.hotkey_slice(history));
+    cfg = .{};
+    ini.parse(&cfg, "[sniplite]\nclipboard_history_hotkey=None\n");
+    try equal("None", cfg.hotkey_slice(history));
+}

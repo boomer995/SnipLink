@@ -19,7 +19,7 @@ static NSString *active_config, *import_to;
 
 static NSString *default_config_path(void) {
     NSString *base = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
-    NSString *dir = [base stringByAppendingPathComponent:@"sniplite"];
+    NSString *dir = [base stringByAppendingPathComponent:@"SnipLink"];
     return [dir stringByAppendingPathComponent:@"sniplite.ini"];
 }
 
@@ -153,7 +153,7 @@ static NSString *resolve_config(NSString *base, NSUserDefaults *defaults) {
         }
     }
     NSString *support = base.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
-    old = [support stringByAppendingPathComponent:@"sniplite-next/sniplite.ini"];
+    old = [support stringByAppendingPathComponent:@"SnipLink-next/sniplite.ini"];
     if (![NSFileManager.defaultManager fileExistsAtPath:base] && config_file_ok(old)) {
         import_to = base;
         return old;

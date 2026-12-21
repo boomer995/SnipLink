@@ -169,5 +169,5 @@ pub fn hotkey(state: *CoreState, slot: u32) void {
             }
         }
     }
-    run(state, actions.command(binding), true);
+    if (actions.command(binding)) |action| run(state, action, true);
 }

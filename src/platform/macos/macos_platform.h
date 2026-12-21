@@ -11,7 +11,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
-#include "snip_core.h"
+#include "../sniplink.h"
 
 /* Copy the shared translation before the next lookup reuses its buffer. */
 static inline NSString *macos_label(const char *english) {

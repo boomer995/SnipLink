@@ -2287,7 +2287,7 @@ static double prefs_now_ms(void) {
     uint32_t language = snip_core_language();
     BOOL relabel = self.language != language;
     if (relabel) {
-        self.window.title = macos_label("sniplite Preferences");
+        self.window.title = macos_label("SnipLink Preferences");
         self.language = language;
     }
     NSAppearanceName name = is_dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;

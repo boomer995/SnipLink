@@ -616,10 +616,10 @@ pub export fn snip_core_file_suffix(index: u32, out: *[5]u8) callconv(.c) bool {
 
 // Validate all overrides before changing any active binding. An empty slot
 // keeps its current value. "None" clears an optional shortcut.
-pub export fn snip_core_override_hotkeys(keys: *const config.TemporaryKeys) callconv(.c) bool {
+pub export fn snip_core_override_hotkeys(keys: *const [actions.CLI_HOTKEY_COUNT][32]u8) callconv(.c) bool {
     const state = &(core_state orelse return false);
     var pending = state.session.temporary;
-    for (keys, &pending, 0..) |*raw, *dest, slot| {
+    for (keys, pending[0..actions.CLI_HOTKEY_COUNT], 0..) |*raw, *dest, slot| {
         if (raw[0] == 0) continue;
         if (!config.global_available(slot)) return false;
         const text = std.mem.sliceTo(raw, 0);
@@ -630,10 +630,12 @@ pub export fn snip_core_override_hotkeys(keys: *const config.TemporaryKeys) call
         if (key.key == 0) @memcpy(dest[0..name.len], name);
         dest[name.len] = 0;
     }
-    // Never let a process override silently steal a required shortcut.
+    // The public CLI cannot rebind the native history shortcut. Reject
+    // collisions with it and with mandatory recording controls.
     for (0..config.HOTKEY_COUNT) |slot| {
-        if (!config.HotkeySlot.required(slot)) continue;
+        if (!config.HotkeySlot.required(slot) and slot != @backingInt(config.HotkeySlot.clipboard_history)) continue;
         const key = state.cfg.effective_key(&pending, slot);
+        if (std.mem.eql(u8, key, "None")) continue;
         for (0..config.HOTKEY_COUNT) |other| {
             if (slot != other and std.mem.eql(u8, key, state.cfg.effective_key(&pending, other))) return false;
         }
@@ -669,7 +671,8 @@ pub export fn snip_core_on_hotkey(slot: u32) callconv(.c) void {
 pub export fn snip_core_hotkey_label(slot: u32, out: *[32]u8) callconv(.c) void {
     out[0] = 0;
     const state = &(core_state orelse return);
-    const value = state.session.hotkey(slot);
+    var label: [32]u8 = undefined;
+    const value = config.Hotkey.display(state.session.hotkey(slot), &label);
     if (value.len >= out.len or std.mem.eql(u8, value, "None")) return;
     @memcpy(out[0..value.len], value);
     out[value.len] = 0;
@@ -1375,8 +1378,10 @@ const record_exports = struct {
 
     // Share recording controls across native window hosts.
     // User bindings take precedence over the temporary recording shortcut.
-    pub export fn snip_core_record_pause_available(bindings: *const [config.HOTKEY_COUNT]config.Hotkey) callconv(.c) bool {
+    pub export fn snip_core_record_pause_available(bindings: *const [actions.CLI_HOTKEY_COUNT]config.Hotkey) callconv(.c) bool {
         if (snip_core_prefs_recording_key()) return false;
+        const history = snip_core_hotkey(@backingInt(config.HotkeySlot.clipboard_history));
+        if (history.key == 'P' and history.modifiers == (types.MOD_CTRL | types.MOD_SHIFT)) return false;
         for (bindings) |key| {
             if (key.key == 'P' and key.modifiers == (types.MOD_CTRL | types.MOD_SHIFT)) return false;
         }

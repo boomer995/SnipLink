@@ -149,3 +149,21 @@ test "only cloud OCR offers a key field and provider switching isolates credenti
         }
     }
 }
+
+test "history can be rebound or cleared in preferences without taking another shortcut" {
+    const types = @import("platform/platform.zig");
+    const history = @backingInt(config.HotkeySlot.clipboard_history);
+    var cfg = config.Config{};
+    var temporary: config.TemporaryKeys = @splat(@splat(0));
+    var ui = Prefs{ .recording_hk_slot = history, .temporary = &temporary };
+    var changed = false;
+    try expect(ui.on_key(&cfg, 'W', types.MOD_ALT, &changed));
+    try expect(!changed and ui.hotkey_conflict);
+    try equal("Alt+Shift+V", cfg.hotkey_slice(history));
+    try expect(ui.on_key(&cfg, 'B', types.MOD_ALT, &changed));
+    try expect(changed and ui.recording_hk_slot == -1);
+    try equal("Alt+B", cfg.hotkey_slice(history));
+    ui.recording_hk_slot = history;
+    try expect(ui.on_key(&cfg, 8, 0, &changed) and changed);
+    try equal("None", cfg.hotkey_slice(history));
+}

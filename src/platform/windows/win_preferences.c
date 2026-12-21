@@ -66,7 +66,7 @@ static void choose_directory(uint32_t action) {
                     win_label_t text;
                     MessageBoxW(info.hwndOwner, win_label(text,
                                 WL_COULD_NOT_CHANGE_THE_CONFIGURATION_FOLDER_THE_ORIGINAL_FILE_WAS_KEPT),
-                                L"sniplite", MB_OK | MB_ICONWARNING);
+                                L"SnipLink", MB_OK | MB_ICONWARNING);
                 }
             } else if (snip_core_set_output_dir(action == SNIP_FIELD_RECORD, utf8)) field_reset();
             else MessageBeep(MB_ICONWARNING);
@@ -354,7 +354,7 @@ void win_prefs_tick(HWND hwnd, bool progress) {
 
 static const wchar_t *prefs_title(void) {
     static win_label_t text;
-    return win_label(text, WL_SNIPLITE_PREFERENCES);
+    return win_label(text, WL_SNIPLINK_PREFERENCES);
 }
 
 /* Hit-test the current page, including the open popup and scroll offset. */

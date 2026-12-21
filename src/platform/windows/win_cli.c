@@ -42,9 +42,9 @@ static int result = PENDING;
 enum { SHORT_REPLY = 2048 };
 static char reply[SNIP_HAS_OCR ? 65536 : SHORT_REPLY];
 static const char names[][12] = {
-    "capture","copy","quick","pin","toggle_pins","picker","record","ocr","ocr_copy","long","window","size","restore"
+    "capture","copy","quick","pin","toggle_pins","picker","record","ocr","ocr_copy","long","window","size","restore","history"
 };
-_Static_assert(ARRAYSIZE(names) >= SNIP_HOTKEY_COUNT, "hotkey names");
+_Static_assert(ARRAYSIZE(names) >= SNIPLINK_HOTKEY_COUNT, "hotkey names");
 
 static void print_line(const char *text, bool error) {
     DWORD stream = error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE;
@@ -61,7 +61,9 @@ static void print_line(const char *text, bool error) {
 }
 
 static const char *version_number(void) {
-    return snip_core_version() + sizeof("sniplite ") - 1;
+    const char *version = snip_core_version();
+    const char *space = strchr(version, ' ');
+    return space ? space + 1 : version;
 }
 
 static const char *json_bool(bool b) { return b ? "true" : "false"; }
@@ -211,7 +213,7 @@ static int send_reply(HWND caller, int code, const char *text) {
 /* A second start may arrive while the first is still creating windows. */
 HWND win_cli_find(bool wait) {
     for (int i = 0;; ++i) {
-        HWND hwnd = FindWindowExW(HWND_MESSAGE, NULL, L"sniplite_next.daemon", NULL);
+        HWND hwnd = FindWindowExW(HWND_MESSAGE, NULL, SNIP_DAEMON_CLASS, NULL);
         if (hwnd || !wait || i >= 100) return hwnd;
         Sleep(10);
     }
@@ -238,7 +240,7 @@ static int forward(void) {
     }
     DWORD pid;
     if (!GetWindowThreadProcessId(daemon, &pid)) return FAILED_REQUEST;
-    WNDCLASSW wc = { .lpfnWndProc=receive, .lpszClassName=L"sniplite.reply",
+    WNDCLASSW wc = { .lpfnWndProc=receive, .lpszClassName=L"SnipLink.reply",
                      .hInstance=GetModuleHandleW(NULL) };
     static HWND window;
     if (!window && !RegisterClassW(&wc)) return FAILED_REQUEST;
@@ -319,7 +321,7 @@ static int status(win_context_t *win, const request_t *req, HWND caller) {
 #endif
         n += _snprintf(buf+n, sizeof(buf)-n, "\"hotkeys\":{");
     }
-    for (unsigned i = 0; i < SNIP_HOTKEY_COUNT; ++i) {
+    for (unsigned i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i) {
         const char *name = names[i];
         char key[32];
         if (win->transient) key[0] = 0;

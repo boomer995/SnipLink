@@ -1,6 +1,9 @@
 Capture	截屏	截圖	キャプチャ	캡처	Capturer	Aufnehmen	Capturar
 Pin	贴图	貼圖	ピン留め	고정	Épingler	Anheften	Fijar
 Registration failed	注册失败	註冊失敗	登録失敗	등록 실패	Échec de l’enregistrement	Registrierung fehlgeschlagen	Error de registro
+Clipboard History…	剪贴板历史…	剪貼簿記錄…	クリップボード履歴…	클립보드 기록…	Historique du presse-papiers…	Zwischenablageverlauf…	Historial del portapapeles…
+Shared Clipboard…	共享剪贴板…	共享剪貼簿…	クリップボードの共有…	클립보드 공유…	Presse-papiers partagé…	Gemeinsame Zwischenablage…	Portapapeles compartido…
+Could not start clipboard sharing.	无法启动剪贴板共享，请检查应用是否完整。	無法啟動剪貼簿共享，請確認應用程式是否完整。	クリップボードの共有を開始できません。	클립보드 공유를 시작할 수 없습니다.	Impossible de démarrer le partage du presse-papiers.	Die Freigabe der Zwischenablage konnte nicht gestartet werden.	No se pudo iniciar el uso compartido del portapapeles.
 Pin Clipboard	剪贴板贴图	剪貼簿貼圖	クリップボードをピン留め	클립보드 내용 고정	Épingler le presse-papiers	Zwischenablage anheften	Fijar el portapapeles
 Color Picker	取色器	取色器	スポイト	색상 추출	Pipette	Farbpipette	Cuentagotas
 # only record
@@ -17,7 +20,7 @@ Pins	贴图	貼圖	ピン留め画像	고정 이미지	Images épinglées	Angehe
 Preferences	首选项...	偏好設定...	設定...	설정...	Préférences...	Einstellungen...	Ajustes...
 Keyboard Shortcuts	快捷键	快速鍵	ショートカットキー	단축키	Raccourcis clavier	Tastenkürzel	Atajos de teclado
 Disable Hotkeys	禁用快捷键	停用快速鍵	ホットキーを無効化	단축키 비활성화	Désactiver les raccourcis	Tastenkürzel deaktivieren	Desactivar atajos
-Quit	退出	結束	終了	종료	Quitter	Beenden	Salir
+Quit SnipLink	退出 SnipLink	結束 SnipLink	SnipLinkを終了	SnipLink 종료	Quitter SnipLink	SnipLink beenden	Salir de SnipLink
 Leave this capture?	确认退出本次截图？	確定要結束這次截圖嗎？	今回のキャプチャを終了しますか？	이번 캡처를 종료할까요?	Quitter cette capture ?	Diese Aufnahme beenden?	¿Salir de esta captura?
 No HDR frame was available. This image will be exported in SDR.	未获取到 HDR 画面，本次将输出 SDR 图片。	未取得 HDR 畫面，本次將輸出 SDR 圖片。	HDR フレームが取得できないため、SDR 画像として出力します。	HDR 프레임을 가져올 수 없어 SDR 이미지로 저장합니다.	Aucune image HDR disponible. L’image sera exportée en SDR.	Kein HDR-Bild verfügbar. Das Bild wird in SDR exportiert.	No hay fotogramas HDR disponibles. La imagen se exportará en SDR.
 Could not encode the HDR image.	HDR 图片编码失败。	HDR 圖片編碼失敗。	HDR 画像をエンコードできませんでした。	HDR 이미지를 인코딩할 수 없습니다.	Impossible d’encoder l’image HDR.	Das HDR-Bild konnte nicht codiert werden.	No se pudo codificar la imagen HDR.
@@ -52,7 +55,7 @@ Recognized Text	文字识别	文字辨識	OCR	OCR	OCR	OCR	OCR
 Table	表格	表格	表	표	Tableau	Tabelle	Tabla
 # only shared
 Could not change the configuration folder. The original file was kept.	无法切换配置目录，原配置已保留。	無法切換設定目錄，原設定已保留。	設定フォルダーを変更できませんでした。元の設定は保持されます。	설정 폴더를 변경할 수 없습니다. 원래 설정을 유지합니다.	Impossible de changer de dossier de configuration. Le fichier d’origine a été conservé.	Konfigurationsordner konnte nicht geändert werden. Die ursprüngliche Datei bleibt erhalten.	No se pudo cambiar la carpeta de configuración. Se conservó el archivo original.
-sniplite Preferences	sniplite 首选项	sniplite 偏好設定	sniplite 設定	sniplite 설정	Préférences de sniplite	sniplite-Einstellungen	Ajustes de sniplite
+SnipLink Preferences	SnipLink 首选项	SnipLink 偏好設定	SnipLink 設定	SnipLink 설정	Préférences de SnipLink	SnipLink-Einstellungen	Ajustes de SnipLink
 # only record
 Recording failed. Temporary file retained	录屏异常，已保留临时文件	錄影失敗，已保留暫存檔	録画失敗。一時ファイルを保持しました	녹화 실패. 임시 파일을 보관했습니다	Échec de l’enregistrement. Fichier temporaire conservé	Aufnahme fehlgeschlagen. Temporäre Datei bleibt erhalten	Error de grabación. Se conservó el archivo temporal
 Recording failed. Check the encoder or choose another format.	无法完成录屏，请检查编码器或更换格式。	無法完成錄影，請檢查編碼器或變更格式。	録画できません。エンコーダーを確認するか、別の形式を選択してください。	녹화에 실패했습니다. 인코더를 확인하거나 다른 형식을 선택하세요.	Échec de l’enregistrement. Vérifiez l’encodeur ou changez de format.	Aufnahme fehlgeschlagen. Prüfen Sie den Encoder oder wählen Sie ein anderes Format.	Error de grabación. Revisa el codificador o elige otro formato.

@@ -27,10 +27,10 @@ pref_low_memory	Low-memory mode (release GPU staging after capture)	省内存模
 pref_ocr_enabled	Enable offline OCR text recognition (preserves table columns)	启用本地离线文字识别 (自动保持表格分列)	啟用本機離線文字辨識 (自動保持表格分欄)	オフライン文字認識	오프라인 문자 인식	OCR hors ligne	Offline-Texterkennung	OCR sin conexión
 # only shared
 pref_uniform_arrow	Use uniform-width arrow shaft	箭头使用等宽箭杆样式	箭頭使用等寬箭桿樣式	等幅矢印	일정한 너비의 화살표	Flèche à largeur fixe	Pfeil mit fester Breite	Flecha de ancho fijo
-pref_hotkey_capture	Capture screen (F1 / Option+A)	开始截图 (F1 / ⌥A)	開始截圖 (F1 / ⌥A)	画面をキャプチャ (F1 / ⌥A)	화면 캡처 (F1 / ⌥A)	Capturer (F1 / ⌥A)	Aufnehmen (F1 / ⌥A)	Capturar (F1 / ⌥A)
+pref_hotkey_capture	Capture screen	开始截图	開始截圖	画面をキャプチャ	화면 캡처	Capturer	Aufnehmen	Capturar
 pref_hotkey_pin	Pin clipboard / Toggle pins (F3 / Shift+F3)	贴图剪贴板 / 隐藏或显示全部贴图 (F3 / Shift+F3)	釘選剪貼簿 / 隱藏或顯示全部釘選 (F3 / Shift+F3)	ピン留め / 表示切替 (F3 / Shift+F3)	고정 / 표시 전환 (F3 / Shift+F3)	Épingler / Afficher (F3 / Shift+F3)	Anheften / Anzeigen (F3 / Shift+F3)	Fijar / Mostrar (F3 / Shift+F3)
 # only ocr
-pref_hotkey_ocr	Capture and recognize text (F4)	截图并识别文字 (F4)	截圖並辨識文字 (F4)	キャプチャして文字認識 (F4)	캡처 및 문자 인식 (F4)	Capturer et lire (F4)	Aufnehmen und erkennen (F4)	Capturar y reconocer (F4)
+pref_hotkey_ocr	Capture and recognize text	截图并识别文字	截圖並辨識文字	キャプチャして文字認識	캡처 및 문자 인식	Capturer et lire	Aufnehmen und erkennen	Capturar y reconocer
 # only shared
 pref_picker_hex	Copy HEX format by default (uncheck for RGB; press Tab to switch)	取色默认复制 HEX 格式（取消则为 RGB，截图时按 Tab 切换）	取色預設複製 HEX 格式（取消則為 RGB，截圖時按 Tab 切換）	既定で HEX をコピー (Tab で RGB)	기본 HEX 복사 (Tab으로 RGB)	Copier en HEX (Tab pour RGB)	HEX kopieren (Tab für RGB)	Copiar HEX (Tab para RGB)
 # only record
@@ -235,7 +235,7 @@ enable_ocr_recognition_and_quick	Enable OCR recognition and quick copy	启用 OC
 preserve_table_columns_automatically_tab	Preserve table columns automatically (Tab / Markdown)	识别表格时自动保持列对齐 (Tab / Markdown)	辨識表格時自動對齊欄位 (Tab / Markdown)	表の列を自動整列 (Tab / Markdown)	표 열 자동 정렬 (Tab / Markdown)	Aligner les colonnes (Tab / Markdown)	Spalten ausrichten (Tab / Markdown)	Alinear columnas (Tab / Markdown)
 # only shared
 hotkey_priority	Prioritize shortcuts	抢占快捷键	搶佔快速鍵	ショートカットを優先	단축키 우선 사용	Priorité aux raccourcis	Tastenkürzel bevorzugen	Priorizar atajos
-hotkey_priority_hint	Give sniplite shortcuts higher priority	让sniplite拥有更高的快捷键优先级	讓sniplite擁有更高的快速鍵優先順序	sniplite のショートカットを優先します	sniplite 단축키에 더 높은 우선순위를 부여합니다	Donner la priorité aux raccourcis de sniplite	Tastenkürzeln von sniplite Vorrang geben	Dar más prioridad a los atajos de sniplite
+hotkey_priority_hint	Give SnipLink shortcuts higher priority	让 SnipLink 拥有更高的快捷键优先级	讓 SnipLink 擁有更高的快速鍵優先順序	SnipLink のショートカットを優先します	SnipLink 단축키에 더 높은 우선순위를 부여합니다	Donner la priorité aux raccourcis de SnipLink	Tastenkürzeln von SnipLink Vorrang geben	Dar más prioridad a los atajos de SnipLink
 global_hotkeys	Global shortcuts	全局快捷键	全域快速鍵	グローバルショートカット	전역 단축키	Raccourcis globaux	Globale Tastenkürzel	Atajos globales
 click_to_record_esc_or	Esc or Backspace clears optional shortcuts.	按 Esc 或 Backspace 可清除非必填快捷键。	按 Esc 或 Backspace 可清除非必填快捷鍵。	任意のキー設定は Esc または Backspace で解除できます。	선택 단축키는 Esc 또는 Backspace로 지울 수 있습니다.	Échap ou retour arrière efface les raccourcis facultatifs.	Esc oder Rücktaste löscht optionale Kürzel.	Esc o Retroceso borra los atajos opcionales.
 in_capture_shortcuts	Built-in shortcuts	内置快捷键	內建快速鍵	内蔵ショートカット	내장 단축키	Raccourcis intégrés	Integrierte Tastenkürzel	Atajos integrados
@@ -340,6 +340,7 @@ ocr_japanese	Multilingual including Japanese, 21.2 MB	多语言，含日语，�
 ocr_korean	Korean, 13.5 MB	韩语，附加模型 13.5 MB	韓語，附加模型 13.5 MB	韓国語、13.5 MB	한국어, 13.5 MB	Coréen, 13,5 Mo	Koreanisch, 13,5 MB	Coreano, 13,5 MB
 # only shared
 restore_pin	Restore closed pin	恢复关闭的贴图	恢復關閉的貼圖	閉じたピンを復元	닫힌 고정 이미지 복원	Restaurer une épingle	Bild wiederherstellen	Restaurar imagen cerrada
+clipboard_history	Clipboard History	剪贴板历史	剪貼簿記錄	クリップボード履歴	클립보드 기록	Historique du presse-papiers	Zwischenablageverlauf	Historial del portapapeles
 capture_history	Capture history	截图历史	截圖歷史	キャプチャ履歴	캡처 기록	Historique des captures	Aufnahmeverlauf	Historial de capturas
 history_hint	PgUp in capture opens history. Browse with PgUp and PgDn. R recalls the last region.	截图时按 PgUp 查看历史，PgUp 和 PgDn 翻页。按 R 恢复上次选区。	截圖時按 PgUp 查看歷史，PgUp 和 PgDn 翻頁。按 R 恢復上次選區。	PgUp と PgDn で履歴、R で前の範囲	PgUp 및 PgDn으로 기록 탐색, R로 이전 영역 복원	PgUp et PgDn pour parcourir, R pour la dernière zone	PgUp und PgDn blättern, R für letzten Bereich	PgUp y PgDn para navegar, R para la última región
 keep_history	Keep captures and closed pins in memory	在内存中保留截图和关闭的贴图	在記憶體中保留截圖和關閉的貼圖	画像と閉じたピンをメモリに保持	캡처와 닫힌 이미지를 메모리에 보관	Garder les captures et les épingles fermées en mémoire	Aufnahmen und geschlossene Bilder im Speicher behalten	Mantener capturas e imágenes cerradas en memoria

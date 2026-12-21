@@ -690,7 +690,7 @@ static void record_notice(const WCHAR *path, bool quitting) {
 static void record_error(unsigned message, const WCHAR *path) {
     win_label_t text;
     const WCHAR *label = win_label(text, message);
-    MessageBoxW(NULL, path ? path : label, path ? label : L"sniplite",
+    MessageBoxW(NULL, path ? path : label, path ? label : L"SnipLink",
                 MB_SETFOREGROUND | MB_TOPMOST | (path ? MB_ICONWARNING : MB_ICONERROR));
 }
 

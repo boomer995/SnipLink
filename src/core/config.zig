@@ -44,7 +44,7 @@ pub const UmiAddress = extern struct {
 };
 
 pub const version = @import("../version.zig").number;
-pub const product = "sniplite " ++ version;
+pub const product = "SnipLink " ++ version;
 pub const display_product = if (@import("features").update) product else product ++ " " ++ @import("features").edition;
 
 pub const Language = enum(i32) {

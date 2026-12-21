@@ -65,7 +65,7 @@ pub const Request = extern struct {
     flags: u16 = 0,
     path: i32 = 0,
     rect: types.Rect = .{},
-    keys: [actions.HOTKEY_COUNT]i32 = @splat(0),
+    keys: [actions.CLI_HOTKEY_COUNT]i32 = @splat(0),
     install: bool = false,
     draw: Draw = .{},
 };
@@ -172,7 +172,7 @@ pub fn parse(comptime windows: bool, args: anytype, req: *Request) bool {
                 } else if (windows and eq(a, "--dxgi")) {
                     req.flags |= force_dxgi;
                 } else {
-                    const key = index(a, keys[0..actions.HOTKEY_COUNT]) orelse return false;
+                    const key = index(a, keys[0..actions.CLI_HOTKEY_COUNT]) orelse return false;
                     if ((!features.record and key == 6) or (!features.ocr and (key == 7 or key == 8))) return false;
                     i += 1;
                     if (i == args.len or args[i][0] == 0) return false;

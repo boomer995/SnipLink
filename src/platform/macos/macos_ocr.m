@@ -62,7 +62,7 @@ static NSURL *module_directory(void) {
     if (!ocr_directory) {
         NSURL *root = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                          inDomains:NSUserDomainMask].firstObject;
-        ocr_directory = [root URLByAppendingPathComponent:@"sniplite/ocr-2" isDirectory:NO];
+        ocr_directory = [root URLByAppendingPathComponent:@"SnipLink/ocr-2" isDirectory:NO];
     }
     return ocr_directory;
 }

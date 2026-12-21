@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        本人目前很忙，维护时间有限，可能收到反馈，解决反馈时间都会有点长。
-        I am busy at the moment and have little time for maintenance, so replies and fixes may take a while.
+        请勿在公开反馈中附上真实剪贴板记录、配对码、会话链接、密钥或本机配置。上传截图前请遮挡私人信息。
+        Please redact private clipboard contents, pairing codes, session URLs, keys and local settings before posting.
   - type: textarea
     id: what
     attributes:

@@ -7,6 +7,7 @@
 #pragma once
 #include "win_platform.h"
 
+#define SNIP_DAEMON_CLASS L"SnipLink.daemon"
 #define TIMER_LAUNCH 1753
 bool win_cli_dispatch(win_context_t *win, bool *once, int *status);
 HWND win_cli_find(bool wait);

@@ -30,9 +30,9 @@ const filenames = [_]Text{
     "yyyyMMddHHmmss",
 };
 const hotkeys = [config.HOTKEY_COUNT]Text{
-    "hotkey",        "copy_hotkey",   "quick_hotkey",   "pin_hotkey",      "toggle_hotkey",
-    "pick_hotkey",   "record_hotkey", "ocr_hotkey",     "ocr_copy_hotkey", "long_hotkey",
-    "window_hotkey", "size_hotkey",   "restore_hotkey",
+    "hotkey",        "copy_hotkey",   "quick_hotkey",   "pin_hotkey",               "toggle_hotkey",
+    "pick_hotkey",   "record_hotkey", "ocr_hotkey",     "ocr_copy_hotkey",          "long_hotkey",
+    "window_hotkey", "size_hotkey",   "restore_hotkey", "clipboard_history_hotkey",
 };
 
 const Key = enum(u8) {
@@ -100,6 +100,7 @@ const Key = enum(u8) {
     tool_text_shadow,
     tool_text_outline,
     tool_text_outline_color,
+    sniplink_hotkeys,
 };
 const flags = [_]struct { Key, Text }{
     .{ .tray, "show_tray_icon" },                     .{ .autostart, "autostart" },                      .{ .auto_update, "auto_update" },
@@ -229,7 +230,7 @@ fn available(id: usize) bool {
 }
 
 fn apply(cfg: *Config, id: u8, value: Text, preview: bool) void {
-    if (!available(id)) return;
+    if (!available(id) or id == marker_id) return;
     if (id >= swatch or id == @backingInt(Key.tool_text_outline_color)) {
         const rgb = if (value.len == 7 and value[0] == '#') value[1..] else value;
         if ((!preview and rgb.len != 6) or rgb.len > 6) return;
@@ -358,7 +359,7 @@ fn digit(b: bool) Text {
 }
 
 fn render(cfg: *const Config, id: usize, buf: *[32]u8) ?Text {
-    if (!available(id)) return null;
+    if (!available(id) or id == marker_id) return null;
     if (id >= swatch or id == @backingInt(Key.tool_text_outline_color)) {
         const color = if (id >= swatch) cfg.palette[id - swatch] else cfg.text_outline_color;
         buf[0..6].* = @import("../graphics/pixel.zig").hex_rgb(color);
@@ -487,7 +488,16 @@ const Entry = struct {
 // Store slices, never a second copy of the INI. Ordered slots keep edits in
 // source order. Applying in key order makes dependent settings independent
 // of whether the corresponding line appeared first or last in the file.
+const marker_id = @backingInt(Key.sniplink_hotkeys);
+const shortcut_version = 2;
+const default_changes = [_]struct { slot: config.HotkeySlot, fallback: Text }{
+    .{ .slot = .capture, .fallback = "F1" },
+    .{ .slot = .ocr, .fallback = "F4" },
+    .{ .slot = .clipboard_history, .fallback = "None" },
+};
+
 const Entries = struct {
+    version: u32 = 0,
     values: [count]?Text = @splat(null),
     order: [count]u8 = undefined,
     repair: [config.HOTKEY_COUNT]bool = @splat(false),
@@ -512,6 +522,34 @@ const Entries = struct {
         for (self.values, 0..) |value, i| {
             if (value) |v| apply(cfg, @intCast(i), v, preview);
         }
+        // 2.0 saved F1/F4 even when untouched. With marker 1 these are
+        // explicit choices, but Shift+C was still the 2.0.1 OCR default.
+        // Do not claim a binding already assigned to another action.
+        if (self.values[marker_id]) |v| self.version = decimal(v) orelse shortcut_version;
+        for (default_changes) |change| {
+            const slot = @backingInt(change.slot);
+            if (!config.global_available(slot)) continue;
+            const current = cfg.hotkey_slice(slot);
+            if (self.values[hk + slot] != null) {
+                const original = self.version == 0 and change.slot != .clipboard_history and eq(current, change.fallback);
+                const old_ocr = self.version < 2 and change.slot == .ocr and eq(current, "Shift+C");
+                if (!original and !old_ocr) continue;
+            }
+            var preferred = config.DEFAULT_HOTKEYS[slot];
+            var fallback_free = true;
+            var preferred_free = true;
+            for (0..config.HOTKEY_COUNT) |other| {
+                if (other == slot or !config.global_available(other)) continue;
+                const used = cfg.hotkey_slice(other);
+                if (eq(used, preferred)) preferred_free = false;
+                if (eq(used, change.fallback)) fallback_free = false;
+            }
+            if (!preferred_free) preferred = if (fallback_free) change.fallback else "None";
+            if (!eq(current, preferred)) {
+                cfg.set_hotkey(slot, preferred);
+                self.repair[slot] = true;
+            }
+        }
         // Resolve old empty bindings after reading all slots, independent of file order.
         for (0..config.HOTKEY_COUNT) |slot| {
             if (!config.HotkeySlot.required(slot)) continue;
@@ -529,6 +567,8 @@ const Entries = struct {
 
     // Persist repairs on the next normal save without overwriting unrelated disk edits.
     fn replacement(self: *const Entries, cfg: *const Config, old: *const Config, disk: *const Config, id: usize, tmp: *[32]u8) ?Text {
+        if (id == marker_id and self.values[id] != null and self.version < shortcut_version)
+            return std.fmt.comptimePrint("{d}", .{shortcut_version});
         if (id >= hk and id < bind and self.repair[id - hk] and
             std.mem.eql(u8, cfg.hotkey_slice(id - hk), disk.hotkey_slice(id - hk)))
             return render(cfg, id, tmp);
@@ -651,6 +691,17 @@ pub fn merge(cfg: *const Config, baseline: ?*const Config, original: Text, buf: 
         try out.setting(value, false);
         try out.add(eol);
     }
+    // Add the marker only on creation, migration or a shortcut edit. An
+    // existing marker is upgraded in place by replacement(), even if quoted.
+    if (s.kind != .sniplite or entries.values[marker_id] == null) for (default_changes) |change| {
+        const slot = @backingInt(change.slot);
+        if (s.kind != .sniplite or entries.repair[slot] or changed(cfg, old, hk + slot, &tmp) != null) {
+            try out.newline(eol);
+            try out.add(std.fmt.comptimePrint("sniplink_hotkeys={d}", .{shortcut_version}));
+            try out.add(eol);
+            break;
+        }
+    };
     try out.add(text[s.end..]);
     return out.buf[0..out.len];
 }

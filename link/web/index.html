@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>共享剪贴板 · SnipLink</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/history.css">
+  <script src="/app.js" defer></script>
+  <script src="/history.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <defs><linearGradient id="brand" x2=".8" y2="1"><stop stop-color="#468bff"/><stop offset="1" stop-color="#174ae2"/></linearGradient></defs>
+        <rect width="36" height="36" rx="10" fill="url(#brand)"/>
+        <path d="M8 14V9a1 1 0 0 1 1-1h5m8 20h5a1 1 0 0 0 1-1v-5M14 14h13l-3.8-3.8M22 22H9l3.8 3.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      <b>SnipLink</b>
+      <nav aria-label="SnipLink">
+        <a href="/" id="sharingTab">共享剪贴板</a>
+        <a href="/history" id="historyTab">剪贴板历史</a>
+      </nav>
+      <span class="status" role="status">正在加载</span>
+      <button id="help" class="icon" aria-label="连接帮助" title="连接帮助">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.5a2.7 2.7 0 1 1 4 2.2Q12 12.5 12 14m0 3h.01"/></svg>
+      </button>
+    </header>
+    <main id="sharing" hidden>
+      <figure>
+        <svg class="devices" aria-hidden="true" viewBox="0 0 464 146" fill="none">
+          <defs>
+            <linearGradient id="edge" x2=".4" y2="1">
+              <stop stop-color="#b4caec"/><stop offset="1" stop-color="#7893bc"/>
+            </linearGradient>
+            <linearGradient id="case" x2="0" y2="1">
+              <stop stop-color="#fcfdff"/><stop offset="1" stop-color="#dbe6fd"/>
+            </linearGradient>
+            <linearGradient id="sky" x2="1" y2="1">
+              <stop stop-color="#9edfff"/><stop offset="1" stop-color="#3681f9"/>
+            </linearGradient>
+            <linearGradient id="hill" x2=".3" y2="1">
+              <stop stop-color="#579fff"/><stop offset="1" stop-color="#2860eb"/>
+            </linearGradient>
+            <linearGradient id="sea" x2=".8" y2="1">
+              <stop stop-color="#53cfdd"/><stop offset="1" stop-color="#1aa7bf"/>
+            </linearGradient>
+            <clipPath id="screen-l"><rect x="33" y="38" width="114" height="73" rx="3"/></clipPath>
+            <clipPath id="screen-r"><rect x="307" y="29" width="134" height="75" rx="4"/></clipPath>
+            <radialGradient id="shadow"><stop stop-color="#4871ba" stop-opacity=".24"/><stop offset="1" stop-color="#4871ba" stop-opacity="0"/></radialGradient>
+          </defs>
+          <ellipse cx="90" cy="126" rx="90" ry="10" fill="url(#shadow)"/>
+          <ellipse cx="374" cy="126" rx="75" ry="9" fill="url(#shadow)"/>
+          <g class="computer">
+            <rect x="27" y="32" width="126" height="86" rx="8" fill="url(#case)" stroke="url(#edge)" stroke-width="1.6"/>
+            <g clip-path="url(#screen-l)">
+              <path fill="url(#sky)" d="M33 38h114v73H33z"/>
+              <circle cx="64" cy="58" r="9" fill="#e9f6ff" opacity=".9"/>
+              <path d="M32 102c46-11 60-43 117-38v52H32" fill="#d4f2ff" opacity=".77"/>
+              <path d="M32 70c51 0 62 32 116 36v11H32" fill="url(#hill)"/>
+              <path d="M76 116c43-16 46-38 75-43v44" fill="#2862e5" opacity=".8"/>
+            </g>
+            <path d="M15 116h150v2q0 6-9 6H24q-9 0-9-6z" fill="url(#case)" stroke="url(#edge)" stroke-width="1.5"/>
+            <path d="M76 116q0 3 4 3h20q4 0 4-3" fill="#b6cdec"/>
+          </g>
+          <g class="computer remote">
+            <path d="M364 109l-3 12h-12q-3 0-3 4h56q0-4-3-4h-12l-3-12" fill="url(#case)" stroke="url(#edge)" stroke-width="1.5"/>
+            <rect x="301" y="23" width="146" height="87" rx="9" fill="url(#case)" stroke="url(#edge)" stroke-width="1.6"/>
+            <g clip-path="url(#screen-r)">
+              <path fill="url(#sky)" d="M307 29h134v75H307z"/>
+              <circle cx="352" cy="52" r="10" fill="#e4f6ff"/>
+              <path d="M306 95c34-5 71-48 141-43v62H306" fill="#d4f7ff" opacity=".8"/>
+              <path d="M306 67c55 2 94 42 139 33v8H306" fill="url(#sea)"/>
+              <path d="M324 108c54-8 79-40 123-40v40" fill="url(#hill)"/>
+            </g>
+          </g>
+          <g class="file" transform="translate(7 20) rotate(-9 19 19)">
+            <rect y="3" width="38" height="38" rx="9" fill="#36588c" opacity=".13"/>
+            <rect width="38" height="38" rx="9" fill="#fff" stroke="#cfddf8"/>
+            <path d="M11 14v-4h16v4M19 10v18m-4 0h8" stroke="#2968ee" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+          </g>
+          <g class="file" transform="translate(413 71) rotate(9 22 19)">
+            <rect y="3" width="44" height="38" rx="8" fill="#36588c" opacity=".13"/>
+            <rect width="44" height="38" rx="8" fill="white" stroke="#cfddf8"/>
+            <rect x="5" y="5" width="34" height="28" rx="5" fill="#daf8f9"/>
+            <circle cx="15" cy="13" r="4" fill="#3bc5d2"/>
+            <path d="M5 27l8-7 6 5 9-11 11 11v3q0 5-5 5H10q-5 0-5-5" fill="url(#sea)"/>
+          </g>
+          <g stroke="currentColor" stroke-linecap="round">
+            <path class="route" d="M169 76h126" stroke-width="2.6" stroke-dasharray="3 7"/>
+            <circle cx="232" cy="76" r="23" fill="#fff" stroke-opacity=".3" stroke-width="1.5"/>
+            <g stroke-width="2.6" stroke-linejoin="round">
+              <path class="arrows" d="M222 72h19l-4-4m5 12h-19l4 4"/>
+              <path class="check" d="M222 76l7 7 13-14"/>
+              <path class="bars" d="M228 69v14m8-14v14" stroke-width="4"/>
+            </g>
+          </g>
+        </svg>
+        <figcaption>
+          <span><strong id="local">本机</strong><small id="ips"></small></span>
+          <span><strong id="peer">另一台电脑</strong><small id="remoteInfo"></small></span>
+        </figcaption>
+      </figure>
+      <h1 id="title" aria-live="polite">共享剪贴板</h1>
+      <p id="description" aria-live="polite">正在连接本机的 SnipLink…</p>
+      <div id="notice" role="alert" hidden></div>
+      <fieldset id="actions" disabled hidden>
+        <div id="setup" hidden>
+          <ul id="devices" aria-label="可配对的电脑" hidden></ul>
+          <template id="device">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2.5" y="3.5" width="19" height="13.5" rx="2.5"/>
+                <path d="M12 17v4m-4 0h8"/>
+              </svg>
+              <div><strong></strong><small></small></div>
+              <button class="primary">连接</button>
+            </li>
+          </template>
+          <details id="manual">
+            <summary>手动输入 IP 地址</summary>
+            <form id="join">
+              <input id="address" aria-label="另一台电脑的 IPv4 地址" placeholder="输入另一台电脑的 IPv4 地址" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="32" required>
+              <button class="secondary">连接
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+              </button>
+            </form>
+          </details>
+        </div>
+        <div id="code" class="summary" hidden></div>
+        <form id="enterCode" hidden>
+          <input id="pin" aria-label="8 位配对码" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="[0-9]{8}" maxlength="12" placeholder="输入 8 位配对码" required>
+        </form>
+        <div id="last" class="summary" role="status" hidden></div>
+        <div class="buttons">
+          <button data-action="cancel" hidden>取消</button>
+          <button data-action="approve" class="primary" hidden>允许配对</button>
+          <button type="submit" form="enterCode" id="connect" class="primary" hidden>确认连接</button>
+          <button data-action="pause" hidden>暂停共享</button>
+          <button data-action="resume" class="primary" hidden>恢复共享</button>
+          <button id="forget" class="link" hidden>解除配对</button>
+        </div>
+      </fieldset>
+      <noscript>请启用 JavaScript 后重新打开。</noscript>
+    </main>
+    <main id="library" hidden>
+      <div class="libraryHeading">
+        <div>
+          <h1>剪贴板历史</h1>
+          <p id="retention">正在读取本机记录…</p>
+        </div>
+        <button class="record" id="record" role="switch" aria-checked="false" disabled>记录新内容<span></span></button>
+        <button class="tool" id="preferences" aria-label="历史设置" title="历史设置" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+        </button>
+      </div>
+      <p id="historyError" hidden role="alert"></p>
+      <div id="browse" hidden>
+        <div class="filters">
+          <label class="searchBox">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+            <input id="query" type="search" aria-label="搜索剪贴板文字" placeholder="搜索剪贴板文字" maxlength="240" spellcheck="false" autocomplete="off">
+          </label>
+          <div class="kinds" role="group" aria-label="内容类型">
+            <button data-kind="all" aria-pressed="true">全部</button>
+            <button data-kind="text" aria-pressed="false">文字</button>
+            <button data-kind="image" aria-pressed="false">图片</button>
+          </div>
+          <button id="onlyStars" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#star"/></svg>收藏</button>
+          <button id="onlyPins" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tack"/></svg>置顶</button>
+        </div>
+        <div id="entries" role="list" aria-label="历史记录"></div>
+      </div>
+      <section class="empty" id="historyEmpty" hidden>
+        <svg viewBox="0 0 132 106" aria-hidden="true" fill="none">
+          <ellipse cx="66" cy="95" rx="54" ry="6" fill="#e3ecff"/>
+          <rect x="32" y="9" width="69" height="84" rx="10" fill="#4784fa" stroke="#2965dd" stroke-width="2"/>
+          <rect x="38" y="15" width="57" height="71" rx="6" fill="#fff"/>
+          <path d="M54 9h5a7 7 0 0 1 14 0h5a4 4 0 0 1 4 4v6H50v-6a4 4 0 0 1 4-4Z" fill="#d6e5ff" stroke="#477fea" stroke-width="2"/>
+          <path d="M49 35h34M49 46h29M49 57h21" stroke="#aac8ff" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="93" cy="72" r="22" fill="#e7fbfa" stroke="#33bcb8" stroke-width="3"/>
+          <path d="M93 60v12l8 5" stroke="#11a298" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2 id="emptyTitle"></h2>
+        <p id="emptyText"></p>
+        <button class="primary" id="emptyButton">开启历史记录</button>
+      </section>
+      <div class="libraryFoot" hidden id="libraryFoot">
+        <span id="total" role="status"></span>
+        <button id="clearAll" class="link">清空全部记录</button>
+      </div>
+      <template id="entry">
+        <div class="entry" role="listitem">
+          <button class="openPreview">
+            <span class="thumb">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h16v3M12 5v14m-4 0h8"/></svg>
+            </span>
+            <span class="caption"><strong></strong><small></small></span>
+          </button>
+          <div class="entryTools">
+            <button class="tool favorite"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#star"/></svg></button>
+            <button class="tool pinItem"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tack"/></svg></button>
+            <button class="tool removeItem" aria-label="删除" title="删除"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14h12l1-14m-9 4v6m4-6v6"/></svg></button>
+            <button class="tool sendItem" aria-label="发送到另一台电脑"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#send"/></svg></button>
+            <button class="copyItem secondary" title="仅复制到本机，不共享">本机复制</button>
+          </div>
+        </div>
+      </template>
+      <svg width="0" height="0" class="symbolStore" aria-hidden="true">
+        <defs>
+          <path id="star" d="M12 2.5l3 6 6.5 1-4.75 4.6L18 21l-6-3.3L6 21l1.25-6.9L2.5 9.5l6.5-1z"/>
+          <path id="tack" d="M14 2.5l7.5 7.5m-1-1L15 14.5l-.5 4.5L5 9.5l4.5-.5L15 3.5M9.75 14.25L3 21"/>
+          <path id="send" d="M3 10L21 3l-6.5 18-3-8-8.5-3Zm8.5 3L21 3"/>
+        </defs>
+      </svg>
+    </main>
+    <footer>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v1"/></svg>
+      <span id="privacy">仅与信任的设备配对。复制密码、验证码前，请暂停共享并关闭历史记录。</span>
+    </footer>
+  </div>
+  <div id="feedback" role="status" hidden></div>
+  <dialog id="historySettings" aria-labelledby="historySettingsTitle">
+    <h2 id="historySettingsTitle">历史设置</h2>
+    <label class="limitLabel">最多保留
+      <select id="limit">
+        <option value="20">20 条</option><option value="50">50 条</option>
+        <option value="100" selected>100 条</option><option value="200">200 条</option><option value="500">500 条</option>
+      </select>
+    </label>
+    <p>默认保留 100 条，总容量上限为 64 MiB。超过上限时优先保留置顶和收藏，较早的记录会被移除。</p>
+    <p class="warning" id="lowerLimit" hidden>降低上限可能立即删除较早的记录，操作无法撤销。</p>
+    <h3>保存与共享</h3>
+    <p>每台电脑单独开启，只记录开启后新复制和收到的文字、图片。记录在本机加密保存，重启后仍保留。关闭记录不会清空已有内容，暂停共享也不会停止本机记录。</p>
+    <h3>快速打开</h3>
+    <p>默认快捷键为 Mac 的 Option + Shift + V 和 Windows 的 Alt + Shift + V。可在「首选项 → 快捷键」修改。</p>
+    <div class="buttons">
+      <button data-dismiss>取消</button>
+      <button id="saveSettings" class="primary">保存设置</button>
+    </div>
+  </dialog>
+  <dialog id="preview" aria-labelledby="previewTitle">
+    <h2 id="previewTitle"></h2>
+    <p id="previewSource"></p>
+    <div id="content"></div>
+    <div class="buttons">
+      <button data-dismiss>关闭</button>
+      <button id="previewShare">发送到另一台电脑</button>
+      <button id="previewCopy" class="primary">仅复制到本机</button>
+    </div>
+  </dialog>
+  <dialog id="confirmRemoval" aria-labelledby="removalTitle">
+    <h2 id="removalTitle"></h2>
+    <p id="removalDescription"></p>
+    <div class="buttons">
+      <button data-dismiss autofocus>取消</button>
+      <button id="deleteNow" class="danger">确认删除</button>
+    </div>
+  </dialog>
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">连接帮助</h2>
+    <h3>如何配对？</h3>
+    <p>在两台电脑上打开「共享剪贴板」。选择要连接的电脑，输入对方屏幕上的 8 位配对码并确认连接。回到显示配对码的电脑，核对请求方后点「允许配对」。</p>
+    <h3>找不到另一台电脑？</h3>
+    <p>列表只显示同一局域网中已打开此页面、尚未配对的 SnipLink 电脑。请在信任的网络中使用，允许本地网络访问，并检查防火墙能否放行 UDP 47322（发现）和 TCP 47321（连接）。也可手动输入对方显示的 IPv4 地址。若另一台电脑的地址已变，请在两边解除配对后重连。</p>
+    <h3>哪些内容会共享？</h3>
+    <p>连接期间新复制的纯文字（最多 1 MiB）和图片（PNG 最多 24 MiB、3200 万像素）会在两台电脑间加密直传，替换对方的剪贴板内容。关闭此页面不会暂停共享。</p>
+    <button class="primary" data-dismiss>知道了</button>
+  </dialog>
+  <dialog id="forgetDialog" aria-labelledby="forgetTitle">
+    <h2 id="forgetTitle">解除配对？</h2>
+    <p>本机将停止共享并移除此设备。下次连接前，请在另一台电脑上也解除配对，然后使用新的配对码连接。</p>
+    <div class="buttons">
+      <button data-dismiss autofocus>取消</button>
+      <button data-action="forget" class="danger">解除配对</button>
+    </div>
+  </dialog>
+</body>
+</html>

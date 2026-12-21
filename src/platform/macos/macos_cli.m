@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 #ifndef SNIP_CLI_SOCKET
-#define SNIP_CLI_SOCKET "sniplite.sock"
+#define SNIP_CLI_SOCKET "sniplink.sock"
 #endif
 
 enum { CLI_START = 1, CLI_STATUS, CLI_QUIT, CLI_SETTINGS, CLI_PIN, CLI_PICK, CLI_OCR, CLI_UPDATE, CLI_CAPTURE,
@@ -174,11 +174,11 @@ static NSString *cli_version(void) {
 
 static NSDictionary *cli_status(void) {
     static const char *names[] = {"capture", "copy", "quick", "pin", "toggle_pins", "picker", "record",
-                                  "ocr", "ocr_copy", "long", "window", "size", "restore"};
+                                  "ocr", "ocr_copy", "long", "window", "size", "restore", "history"};
     NSMutableDictionary *keys = [NSMutableDictionary dictionary];
     bool released = g_hotkeys_disabled || g_yielding || snip_core_is_capturing() || cli_once ||
                     snip_core_prefs_recording_key();
-    for (unsigned i = 0; i < SNIP_HOTKEY_COUNT; ++i) {
+    for (unsigned i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i) {
         char label[32] = {0};
         if (!cli_once) snip_core_hotkey_label(i, label);
         bool ok = released || !g_bindings[i].key || shortcut_active(i);
@@ -369,7 +369,7 @@ static void cli_dispatch(int fd, const cli_request_t *r) {
             sync_hotkeys(mac->capture_pending || snip_core_is_capturing());
         }
         if (r->verb == CLI_START && !active && !g_hotkeys_disabled && !g_yielding)
-            for (unsigned i = 0; i < SNIP_HOTKEY_COUNT; ++i)
+            for (unsigned i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i)
                 if (g_bindings[i].key && !shortcut_active(i)) code = CLI_HOTKEY;
         cli_reply(fd, code, r->json ? cli_status() : nil);
         return;

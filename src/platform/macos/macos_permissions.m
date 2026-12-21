@@ -103,8 +103,8 @@ static BOOL temporary_copy(NSURL *url) {
     (void)session;
     (void)p;
     self.alphaValue = 1;
-    self.hint.stringValue = op ? macos_label("Turn on sniplite and follow the system prompts.") :
-                                 macos_label("Already listed? Turn on sniplite.");
+    self.hint.stringValue = op ? macos_label("Turn on SnipLink and follow the system prompts.") :
+                                 macos_label("Already listed? Turn on SnipLink.");
 }
 - (void)mouseDragged:(NSEvent *)event {
     NSURL *url = NSBundle.mainBundle.bundleURL;
@@ -321,7 +321,7 @@ static void place_text(NSTextField *name, NSTextField *desc, CGFloat width, CGFl
     restart.hidden = temporary || (ready && !stale);
     help.stringValue = temporary ? macos_label("Install first") :
         stale ? macos_label("Restart needed") : macos_label("Switch already on?");
-    detail.stringValue = temporary ? macos_label("Move sniplite to Applications and open it there before granting access.") :
+    detail.stringValue = temporary ? macos_label("Move SnipLink to Applications and open it there before granting access.") :
         stale ? macos_label("The app was replaced. Restart to check the installed version.") :
         macos_label("Restart first. If access still fails, remove the old entry in System Settings and add this copy.");
 }
@@ -491,7 +491,7 @@ static void place_text(NSTextField *name, NSTextField *desc, CGFloat width, CGFl
     if (prompt) {
         image(card, NSMakeRect(84, 82, 54, 54), NSApp.applicationIconImage);
         label(card, NSMakeRect(14, 8, 194, 70),
-              macos_label("Turn on sniplite in the list. If missing, ask again from Preferences."), 12, NO);
+              macos_label("Turn on SnipLink in the list. If missing, ask again from Preferences."), 12, NO);
     } else {
         SnipAppTile *tile = [[SnipAppTile alloc] initWithFrame:NSMakeRect(10, 59, 202, 76)];
         tile.wantsLayer = YES;
@@ -507,11 +507,11 @@ static void place_text(NSTextField *name, NSTextField *desc, CGFloat width, CGFl
         }];
         image(tile, NSMakeRect(6, 30, 10, 16), grip);
         image(tile, NSMakeRect(16, 17, 42, 42), NSApp.applicationIconImage);
-        label(tile, NSMakeRect(60, 44, 113, 20), @"sniplite.app", 13, YES).textColor = NSColor.whiteColor;
+        label(tile, NSMakeRect(60, 44, 113, 20), NSBundle.mainBundle.bundleURL.lastPathComponent, 13, YES).textColor = NSColor.whiteColor;
         label(tile, NSMakeRect(60, 6, 112, 36), macos_label("Drag to the list"), 12, YES).textColor = NSColor.whiteColor;
         arrow = image(tile, NSMakeRect(172, 26, 22, 24), nil);
         arrow.contentTintColor = NSColor.whiteColor;
-        tile.hint = label(card, NSMakeRect(14, 5, 194, 44), macos_label("Already listed? Turn on sniplite."), 12, NO);
+        tile.hint = label(card, NSMakeRect(14, 5, 194, 44), macos_label("Already listed? Turn on SnipLink."), 12, NO);
     }
     right = confirmed = NO;
     lastSeen = CACurrentMediaTime();

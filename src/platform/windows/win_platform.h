@@ -18,7 +18,7 @@
 #endif
 
 #include <windows.h>
-#include "snip_core.h"
+#include "../sniplink.h"
 
 /* Null-terminated conversions return units including the terminator, or zero. */
 int win_wide(const char *text, wchar_t *dst, int capacity);

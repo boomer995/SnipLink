@@ -713,7 +713,7 @@ bool win_hdr_output(void *ctx, const uint8_t *png, size_t length, int32_t mode,
         if (file) DeleteFileW(path);
         message = WL_COULD_NOT_SAVE_THE_HDR_IMAGE;
     }
-    MessageBoxW(GetActiveWindow(), win_label(text, message), L"sniplite",
+    MessageBoxW(GetActiveWindow(), win_label(text, message), L"SnipLink",
                 MB_OK | MB_TOPMOST | (mode == 3 ? MB_ICONINFORMATION : MB_ICONERROR));
     return mode == 3;
 }
@@ -1599,7 +1599,7 @@ static bool present_new_pin(win_context_t *win, int x, int y, pin_bitmap_t image
     }
     p->initial_fit = p->zoom;
     HWND hwnd = CreateWindowExW((p->topmost ? WS_EX_TOPMOST : 0) | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
-                               MAKEINTATOM(cls), L"sniplite", WS_POPUP, x, y, 1, 1,
+                               MAKEINTATOM(cls), L"SnipLink", WS_POPUP, x, y, 1, 1,
                                NULL, NULL, win->instance, NULL);
     if (!hwnd) {
         free_pin(p);

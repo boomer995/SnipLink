@@ -24,7 +24,7 @@
 
 static win_context_t g_win_ctx;
 static NOTIFYICONDATAW g_tray;
-static snip_hotkey_t g_registered[SNIP_HOTKEY_COUNT];
+static snip_hotkey_t g_registered[SNIPLINK_HOTKEY_COUNT];
 static bool g_tray_visible;
 static int g_autostart = -1;
 static bool g_pin_top;
@@ -77,7 +77,7 @@ static void tip_append(WCHAR *tip, const WCHAR *value) {
 /* Suspending bindings for a capture never changes the tip. */
 static void tray_tip(void) {
     if (!g_tray.hWnd || g_win_ctx.transient) return;
-    WCHAR tip[ARRAYSIZE(g_tray.szTip)] = L"sniplite";
+    WCHAR tip[ARRAYSIZE(g_tray.szTip)] = L"SnipLink";
     win_label_t label;
     if (g_hotkeys_disabled) {
         tip_append(tip, L"\n");
@@ -113,14 +113,14 @@ static bool sync_hotkeys(bool suspend) {
     /* A one-shot capture has no resident bindings. Its recording still owns
      * the temporary pause key until it finishes or yields to another app. */
     bool resident = !suspend && !g_win_ctx.transient;
-    snip_hotkey_t wanted[SNIP_HOTKEY_COUNT] = {0};
+    snip_hotkey_t wanted[SNIPLINK_HOTKEY_COUNT] = {0};
     HWND hwnd = g_win_ctx.daemon_hwnd;
-    DWORD priority[SNIP_HOTKEY_COUNT] = {0};
+    DWORD priority[SNIPLINK_HOTKEY_COUNT] = {0};
     if (g_retry) {
         KillTimer(hwnd, TIMER_HOTKEY_RETRY);
         g_retry = 0;
     }
-    for (int i = 0; i < SNIP_HOTKEY_COUNT; i++) {
+    for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; i++) {
         if (resident) wanted[i] = snip_core_hotkey(i);
         if (scroll_save && key_code(wanted[i]) == scroll_save) wanted[i].key = 0;
         if (g_registered[i].key &&
@@ -140,7 +140,7 @@ static bool sync_hotkeys(bool suspend) {
         return false;
     }
     uint32_t busy = 0, failures = 0;
-    for (int i = 0; i < SNIP_HOTKEY_COUNT; i++) {
+    for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; i++) {
         if (!wanted[i].key || g_registered[i].key) continue;
         UINT mods = LOWORD(key_code(wanted[i])) | MOD_NOREPEAT;
         if (RegisterHotKey(hwnd, i + 1, mods, wanted[i].key)) g_registered[i] = wanted[i];
@@ -152,12 +152,12 @@ static bool sync_hotkeys(bool suspend) {
     /* Keep native registrations as a fallback. A shortcut owned by another
      * application can still be handled while priority mode is active. */
     if (g_priority) {
-        for (int i = 0; i < SNIP_HOTKEY_COUNT; ++i)
+        for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i)
             if (g_registered[i].key || (busy & (1u << i))) priority[i] = key_code(wanted[i]);
     }
     if (win_priority_sync(hwnd, g_priority ? priority : NULL) && busy) {
         g_priority_only = busy;
-        for (int i = 0; i < SNIP_HOTKEY_COUNT; ++i)
+        for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i)
             if (busy & (1u << i)) g_registered[i] = wanted[i];
         failures &= ~busy;
         busy = 0;
@@ -207,7 +207,7 @@ unsigned win_cli_hotkeys(bool apply, bool *released) {
     if (apply) sync_foreground_hotkeys();
     if (*released) return 0;
     unsigned failed = 0;
-    for (unsigned i = 0; i < SNIP_HOTKEY_COUNT; i++) {
+    for (unsigned i = 0; i < SNIPLINK_HOTKEY_COUNT; i++) {
         if (!g_registered[i].key) {
             snip_hotkey_t key = snip_core_hotkey(i);
             if (key.key && key_code(key) != scroll_save) failed |= 1u << i;
@@ -589,8 +589,33 @@ static void close_pins(void *ctx) {
 
 enum {
     TM_CAPTURE = 1, TM_PREFS, TM_QUIT, TM_PICKER, TM_PIN, TM_TOGGLE, TM_RECORD,
-    TM_PAUSE, TM_STOP, TM_CLOSE_PINS, TM_GIF, TM_KEYS, TM_DISABLE, TM_RESTORE_PIN, TM_HISTORY
+    TM_PAUSE, TM_STOP, TM_CLOSE_PINS, TM_GIF, TM_KEYS, TM_DISABLE, TM_RESTORE_PIN, TM_HISTORY,
+    TM_SHARED_CLIPBOARD, TM_CLIPBOARD_HISTORY
 };
+
+/* Pass an absolute application path, independent of the caller's working directory. */
+static bool start_shared_clipboard(sync_action_t action) {
+    static const WCHAR name[] = L"sniplink-sync.exe";
+    WCHAR path[MAX_PATH], command[MAX_PATH + 48];
+    DWORD len = GetModuleFileNameW(NULL, path, ARRAYSIZE(path));
+    WCHAR *slash = len && len < ARRAYSIZE(path) ? wcsrchr(path, L'\\') : NULL;
+    if (!slash || (slash + 1 - path) + ARRAYSIZE(name) > ARRAYSIZE(path)) return false;
+    lstrcpyW(slash + 1, name);
+    wsprintfW(command, L"\"%s\" %s--parent %lu", path, action == SYNC_HISTORY ? L"--history " : action == SYNC_OPEN ? L"--open " : L"", GetCurrentProcessId());
+    STARTUPINFOW si = { .cb = sizeof(si) };
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessW(path, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return false;
+    if (action != SYNC_BACKGROUND) AllowSetForegroundWindow(pi.dwProcessId);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+static void open_clipboard_panel(sync_action_t action) {
+    if (start_shared_clipboard(action)) return;
+    win_label_t text;
+    win_notice(win_label(text, WL_COULD_NOT_START_CLIPBOARD_SHARING), 2800);
+}
 
 #define TIMER_MENU_CAPTURE 1
 #define TIMER_TOOLTIP 2
@@ -665,11 +690,13 @@ static void tray_menu(HWND hwnd, WPARAM position) {
         if (!win_append_menu(menu, MF_POPUP, (UINT_PTR)pins, WL_PINS)) DestroyMenu(pins);
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    tray_item(menu, TM_CLIPBOARD_HISTORY, WL_CLIPBOARD_HISTORY, SNIPLINK_HISTORY, true);
+    win_append_menu(menu, MF_STRING, TM_SHARED_CLIPBOARD, WL_SHARED_CLIPBOARD);
     win_append_menu(menu, MF_STRING, TM_PREFS, WL_PREFERENCES);
     win_append_menu(menu, MF_STRING, TM_KEYS, WL_KEYBOARD_SHORTCUTS);
     win_append_menu(menu, MF_STRING | (g_hotkeys_disabled ? MF_CHECKED : 0), TM_DISABLE, WL_DISABLE_HOTKEYS);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    win_append_menu(menu, MF_STRING, TM_QUIT, WL_QUIT);
+    win_append_menu(menu, MF_STRING, TM_QUIT, WL_QUIT_SNIPLINK);
     SetMenuDefaultItem(menu, TM_CAPTURE, FALSE);
     SetForegroundWindow(hwnd);
     UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
@@ -695,6 +722,8 @@ static void tray_menu(HWND hwnd, WPARAM position) {
         case TM_CLOSE_PINS:
             snip_core_on_action(SNIP_ACTION_CLOSE_PINS);
             break;
+        case TM_SHARED_CLIPBOARD: open_clipboard_panel(SYNC_OPEN); break;
+        case TM_CLIPBOARD_HISTORY: open_clipboard_panel(SYNC_HISTORY); break;
         case TM_KEYS:
         case TM_PREFS:
             if (cmd == TM_KEYS) snip_core_prefs_set_page(6);
@@ -807,12 +836,13 @@ static LRESULT CALLBACK daemon_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPAR
             }
             return 0;
         }
-        if (wparam < 1 || wparam > SNIP_HOTKEY_COUNT || snip_core_is_capturing()) return 0;
+        if (wparam < 1 || wparam > SNIPLINK_HOTKEY_COUNT || snip_core_is_capturing()) return 0;
         if (g_foreground_hook) update_foreground(NULL);
         if (g_yielding) return 0;
         uint32_t slot = (uint32_t)wparam - 1;
         if (!g_registered[slot].key || key_code(g_registered[slot]) != (DWORD)lparam || win_pin_hotkey(&g_win_ctx, g_registered[slot])) return 0;
-        snip_core_on_hotkey(slot);
+        if (slot == SNIPLINK_HISTORY) open_clipboard_panel(SYNC_HISTORY);
+        else snip_core_on_hotkey(slot);
 #if SNIP_HAS_OCR
         if (slot == SNIP_HOTKEY_OCR || slot == SNIP_HOTKEY_OCR_COPY) win_ocr_prepare(&g_win_ctx);
 #endif
@@ -853,7 +883,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) 
         login = !once;
     } else login = startup_launch();
     bool shift = !login && GetAsyncKeyState(VK_SHIFT) < 0;
-    HANDLE single_mutex = CreateMutexW(NULL, TRUE, L"Local\\sniplite-next.daemon");
+    HANDLE single_mutex = CreateMutexW(NULL, TRUE, L"Local\\" SNIP_DAEMON_CLASS);
     if (single_mutex != NULL && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (!login) {
             HWND daemon = win_cli_find(true);
@@ -877,11 +907,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) 
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = daemon_wnd_proc;
     wc.hInstance = instance;
-    wc.lpszClassName = L"sniplite_next.daemon";
+    wc.lpszClassName = SNIP_DAEMON_CLASS;
     RegisterClassExW(&wc);
 
     g_win_ctx.daemon_hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"sniplite", 0,
+        0, wc.lpszClassName, L"SnipLink", 0,
         0, 0, 0, 0, HWND_MESSAGE, NULL, instance, NULL);
 
     snip_platform_t plat;
@@ -958,7 +988,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) 
     bool manual = !login && (once || prefs.open_capture);
     if (manual) g_win_ctx.transient = true;
     win_apply_preferences();
-    if (!g_win_ctx.transient) win_overlay_prepare(instance);
+    if (!g_win_ctx.transient) {
+        win_overlay_prepare(instance);
+        start_shared_clipboard(SYNC_BACKGROUND);
+    }
     if (manual) snip_core_on_action(shift ? SNIP_ACTION_OPEN_SETTINGS : SNIP_ACTION_CAPTURE);
     else if (g_win_ctx.transient) SetTimer(g_win_ctx.daemon_hwnd, TIMER_LAUNCH, 15000, NULL);
 

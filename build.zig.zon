@@ -1,6 +1,6 @@
 .{
     .name = .sniplite,
-    .version = "2.0.0",
+    .version = "2.0.2",
     .fingerprint = 0x0a2051cefa5d5fc9,
     .minimum_zig_version = "0.17.1",
     .paths = .{

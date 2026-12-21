@@ -24,7 +24,9 @@ pub const Action = enum(c_int) {
     restore_pin = 17,
 };
 
-pub const HOTKEY_COUNT = 13;
+// The helper shortcut belongs to the host; the public CLI ABI remains at 13 slots.
+pub const CLI_HOTKEY_COUNT = 13;
+pub const HOTKEY_COUNT = CLI_HOTKEY_COUNT + 1;
 pub const TemporaryKeys = [HOTKEY_COUNT][32]u8;
 
 pub const HotkeySlot = enum(usize) {
@@ -41,6 +43,7 @@ pub const HotkeySlot = enum(usize) {
     save_window = 10,
     size_capture = 11,
     restore_pin = 12,
+    clipboard_history = CLI_HOTKEY_COUNT,
 
     // Editor shortcuts follow the global slots and remain optional.
     pub fn required(index: usize) bool {
@@ -83,19 +86,20 @@ pub fn page_available(index: usize) bool {
 }
 
 pub const DEFAULT_HOTKEYS: [HOTKEY_COUNT][]const u8 = .{
-    "F1",
+    "Alt+W",
     "None",
     "Shift+F1",
     "F3",
     "Shift+F3",
     "None",
     "Ctrl+Shift+R",
-    "F4",
+    "Alt+C",
     "Shift+F4",
     "None",
     "None",
     "None",
     "None",
+    "Alt+Shift+V",
 };
 
 // The first spelling of each virtual key is the one written by sniplite.
@@ -140,6 +144,7 @@ pub const Hotkey = extern struct {
                 } else for (names, masks) |name, mask| {
                     if (std.ascii.eqlIgnoreCase(name, key) or
                         (mask == types.MOD_SUPER and std.ascii.eqlIgnoreCase(key, "Win")) or
+                        (mask == types.MOD_ALT and std.ascii.eqlIgnoreCase(key, "Option")) or
                         (mask == types.MOD_CTRL and std.ascii.eqlIgnoreCase(key, "Control")))
                     {
                         if (hk.modifiers & mask != 0) return null;
@@ -163,6 +168,13 @@ pub const Hotkey = extern struct {
             else => return null,
         };
         return self.label(buf);
+    }
+
+    // Keep stored bindings platform-neutral so conflict checks use one spelling.
+    pub fn display(text: []const u8, buf: *[32]u8) []const u8 {
+        if (@import("builtin").os.tag != .macos) return text;
+        const pos = std.mem.indexOf(u8, text, "Alt+") orelse return text;
+        return std.fmt.bufPrint(buf, "{s}Option{s}", .{ text[0..pos], text[pos + 3 ..] }) catch text;
     }
 
     pub fn label(self: Hotkey, buf: *[32]u8) ?[]const u8 {
@@ -304,9 +316,8 @@ pub fn editor_binding(bindings: *const [EDITOR_COUNT]Hotkey, event: *const types
     return .none;
 }
 
-// Every global binding must have a destination. Native registration handles
-// key ownership only and cannot add a second action after dispatch.
-pub fn command(slot: HotkeySlot) Action {
+// The native hosts dispatch helper commands directly, outside the capture core.
+pub fn command(slot: HotkeySlot) ?Action {
     return switch (slot) {
         .capture => .capture,
         .copy_selection => .copy_selection,
@@ -321,5 +332,6 @@ pub fn command(slot: HotkeySlot) Action {
         .save_window => .save_window,
         .size_capture => .size_capture,
         .restore_pin => .restore_pin,
+        .clipboard_history => null,
     };
 }

@@ -112,9 +112,9 @@ uint32_t macos_pref_key(unsigned short code) {
     return 0;
 }
 
-static EventHotKeyRef g_hotkeys[SNIP_HOTKEY_COUNT];
-static snip_hotkey_t g_bindings[SNIP_HOTKEY_COUNT];
-static UInt32 g_tokens[SNIP_HOTKEY_COUNT], g_next_token, g_long_token;
+static EventHotKeyRef g_hotkeys[SNIPLINK_HOTKEY_COUNT];
+static snip_hotkey_t g_bindings[SNIPLINK_HOTKEY_COUNT];
+static UInt32 g_tokens[SNIPLINK_HOTKEY_COUNT], g_next_token, g_long_token;
 static snip_hotkey_t g_overlay_pin, g_long_save;
 static bool g_autostart;
 static bool g_pin_top;
@@ -175,13 +175,16 @@ static void macos_quick_save(bool window_only) {
     }
 }
 
+static void start_shared_clipboard(sync_action_t action);
+
 static void dispatch_hotkey(uint32_t token) {
     /* A queued press belongs to one registration, even after a rebind. */
     uint32_t slot = 0;
-    while (slot < SNIP_HOTKEY_COUNT && g_tokens[slot] != token) ++slot;
-    if (slot == SNIP_HOTKEY_COUNT || !shortcut_active(slot) || g_mac_ctx.capture_pending || snip_core_is_capturing()) return;
+    while (slot < SNIPLINK_HOTKEY_COUNT && g_tokens[slot] != token) ++slot;
+    if (slot == SNIPLINK_HOTKEY_COUNT || !shortcut_active(slot) || g_mac_ctx.capture_pending || snip_core_is_capturing()) return;
     if (macos_dialog_active() || macos_pin_hotkey(g_bindings[slot])) return;
-    snip_core_on_hotkey(slot);
+    if (slot == SNIPLINK_HISTORY) start_shared_clipboard(SYNC_HISTORY);
+    else snip_core_on_hotkey(slot);
 }
 
 static void pin_clipboard(void *ctx, bool notify_failure) {
@@ -271,7 +274,7 @@ static CGEventRef top_row_event_callback(CGEventTapProxy proxy,
         dispatch_async(dispatch_get_main_queue(), ^{ macos_long_hotkey(token); });
         return NULL;
     }
-    for (uint32_t slot = 0; slot < SNIP_HOTKEY_COUNT; slot++) {
+    for (uint32_t slot = 0; slot < SNIPLINK_HOTKEY_COUNT; slot++) {
         if (g_bindings[slot].key != key || g_bindings[slot].modifiers != modifiers || !shortcut_active(slot)) continue;
         *pressed = true;
         UInt32 token = g_tokens[slot];
@@ -286,7 +289,7 @@ void macos_sync_event_tap(void) {
     uint32_t toggle = g_mac_ctx.editor_toggle.key;
     bool needed = snip_core_prefs_recording_key() || (g_overlay_pin.key >= 0x70 && g_overlay_pin.key <= 0x73) ||
         (toggle >= 0x70 && toggle <= 0x73) || (g_long_save.key >= 0x70 && g_long_save.key <= 0x73);
-    for (int i = 0; i < SNIP_HOTKEY_COUNT; ++i)
+    for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i)
         if ((g_priority && g_bindings[i].key) ||
             (g_hotkeys[i] && g_bindings[i].key >= 0x70 && g_bindings[i].key <= 0x73)) needed = true;
     bool allowed = needed && macos_has_accessibility_permission();
@@ -375,8 +378,8 @@ static void sync_hotkeys(bool suspend) {
         return;
     }
     suspend = suspend || g_hotkeys_disabled || g_yielding;
-    snip_hotkey_t wanted[SNIP_HOTKEY_COUNT] = {0};
-    for (int i = 0; i < SNIP_HOTKEY_COUNT; i++) {
+    snip_hotkey_t wanted[SNIPLINK_HOTKEY_COUNT] = {0};
+    for (int i = 0; i < SNIPLINK_HOTKEY_COUNT; i++) {
         if (!suspend) wanted[i] = snip_core_hotkey(i);
         if (wanted[i].key == g_long_save.key && wanted[i].modifiers == g_long_save.modifiers) wanted[i].key = 0;
         if (wanted[i].key == g_bindings[i].key && wanted[i].modifiers == g_bindings[i].modifiers) continue;
@@ -386,7 +389,7 @@ static void sync_hotkeys(bool suspend) {
     }
     memset(priority_keys, 0, sizeof(priority_keys));
     if (g_priority && !suspend) {
-        for (uint32_t i = 0; i < SNIP_HOTKEY_COUNT; ++i) {
+        for (uint32_t i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i) {
             int code = macos_hotkey_code(wanted[i].key);
             if (code >= 0 && code < (int)sizeof(priority_keys)) priority_keys[code] = (uint8_t)wanted[i].key;
         }
@@ -401,7 +404,7 @@ static void sync_hotkeys(bool suspend) {
         return;
     }
     uint32_t failures = 0;
-    for (uint32_t i = 0; i < SNIP_HOTKEY_COUNT; i++) {
+    for (uint32_t i = 0; i < SNIPLINK_HOTKEY_COUNT; i++) {
         if (!wanted[i].key || g_hotkeys[i]) continue;
         UInt32 mods = macos_hotkey_modifiers(wanted[i].modifiers);
         EventHotKeyID id = { 'SNIP', ++g_next_token };
@@ -414,7 +417,7 @@ static void sync_hotkeys(bool suspend) {
     }
     macos_sync_event_tap();
     if (g_priority && failures) {
-        for (uint32_t i = 0; i < SNIP_HOTKEY_COUNT; ++i)
+        for (uint32_t i = 0; i < SNIPLINK_HOTKEY_COUNT; ++i)
             if (shortcut_active(i)) failures &= ~(1u << i);
     }
     macos_record_stop_available(item.visible || shortcut_active(SNIP_HOTKEY_RECORD));
@@ -526,7 +529,7 @@ void macos_apply_preferences(void) {
         if (window.visible && (!changed || (prefs.autostart && service.status == SMAppServiceStatusRequiresApproval))) {
             NSAlert *alert = [NSAlert new];
             alert.messageText = macos_label("Login Items");
-            alert.informativeText = error.localizedDescription ?: macos_label("Enable sniplite in System Settings to finish setup.");
+            alert.informativeText = error.localizedDescription ?: macos_label("Enable SnipLink in System Settings to finish setup.");
             [alert addButtonWithTitle:macos_label("Open Settings")];
             [alert addButtonWithTitle:macos_label("Cancel")];
             [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
@@ -610,6 +613,19 @@ static NSString *menu_label(NSString *title, uint32_t slot) {
     return *binding ? [title stringByAppendingFormat:@"   %s", binding] : title;
 }
 
+/* The helper follows this GUI instance. Never pass its CLI any clipboard data. */
+static void start_shared_clipboard(sync_action_t action) {
+    NSURL *dir = NSBundle.mainBundle.executableURL.URLByDeletingLastPathComponent;
+    NSString *pid = @(NSProcessInfo.processInfo.processIdentifier).stringValue;
+    NSTask *task = [NSTask new];
+    task.executableURL = [dir URLByAppendingPathComponent:@"sniplink-sync"];
+    task.arguments = action == SYNC_BACKGROUND ? @[@"--parent", pid] :
+        @[action == SYNC_HISTORY ? @"--history" : @"--open", @"--parent", pid];
+    task.standardInput = task.standardOutput = task.standardError = NSFileHandle.fileHandleWithNullDevice;
+    if ((!dir || ![task launchAndReturnError:nil]) && action != SYNC_BACKGROUND)
+        macos_notice(macos_label("Could not start clipboard sharing."));
+}
+
 /* Menu bar delegate routing status item clicks into Zig core actions. */
 @interface SnipAppDelegate : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @end
@@ -629,6 +645,16 @@ static NSString *menu_label(NSString *title, uint32_t slot) {
 - (void)onPinClipboard:(id)sender {
     (void)sender;
     snip_core_on_action(SNIP_ACTION_PIN_CLIPBOARD);
+}
+
+- (void)onSharedClipboard:(id)sender {
+    (void)sender;
+    start_shared_clipboard(SYNC_OPEN);
+}
+
+- (void)onClipboardHistory:(id)sender {
+    (void)sender;
+    start_shared_clipboard(SYNC_HISTORY);
 }
 
 - (void)onColorPick:(id)sender {
@@ -790,13 +816,15 @@ static NSString *menu_label(NSString *title, uint32_t slot) {
         [menu addItemWithTitle:title action:NULL keyEquivalent:@""].submenu = pins;
     }
     [menu addItem:[NSMenuItem separatorItem]];
+    [menu addItemWithTitle:menu_label(macos_label("Clipboard History…"), SNIPLINK_HISTORY) action:@selector(onClipboardHistory:) keyEquivalent:@""];
+    [menu addItemWithTitle:macos_label("Shared Clipboard…") action:@selector(onSharedClipboard:) keyEquivalent:@""];
     [menu addItemWithTitle:macos_label("Preferences…") action:@selector(onSettings:) keyEquivalent:@","];
     [menu addItemWithTitle:macos_label("Keyboard Shortcuts") action:@selector(onShortcuts:) keyEquivalent:@""];
     [menu addItemWithTitle:macos_label("Permissions…") action:@selector(onPermissions:) keyEquivalent:@""];
     [menu addItemWithTitle:macos_label("Disable Hotkeys") action:@selector(onDisableHotkeys:) keyEquivalent:@""].state =
         g_hotkeys_disabled ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:[NSMenuItem separatorItem]];
-    [menu addItemWithTitle:macos_label("Quit sniplite") action:@selector(onQuit:) keyEquivalent:@"q"];
+    [menu addItemWithTitle:macos_label("Quit SnipLink") action:@selector(onQuit:) keyEquivalent:@"q"];
     for (NSMenuItem *mi in menu.itemArray) {
         mi.target = self;
     }
@@ -842,7 +870,7 @@ static NSString *menu_label(NSString *title, uint32_t slot) {
 
     NSStatusItem *item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
     item.button.image = create_menubar_icon();
-    item.button.toolTip = @"sniplite";
+    item.button.toolTip = @"SnipLink";
     NSMenu *menu = [[NSMenu alloc] init];
     menu.delegate = self;
     [self menuNeedsUpdate:menu];
@@ -855,6 +883,7 @@ static NSString *menu_label(NSString *title, uint32_t slot) {
         snip_core_sync_autostart(g_autostart);
     }
     macos_apply_preferences();
+    start_shared_clipboard(SYNC_BACKGROUND);
     if (permissions) macos_settings_show_page(&g_mac_ctx, 7);
     else if (open) snip_core_on_action(SNIP_ACTION_OPEN_SETTINGS);
 }
@@ -872,7 +901,7 @@ BOOL macos_relaunch(NSString *argument, NSError **error) {
         if (error) {
             NSString *msg = g_mac_ctx.capture_pending ? macos_label("Finish the current capture before restarting.") :
                 [(__bridge NSArray *)g_mac_ctx.pin_windows count] ? macos_label("Save and close your pins before restarting.") :
-                macos_label("Move sniplite to Applications and open it there before granting access.");
+                macos_label("Move SnipLink to Applications and open it there before granting access.");
             *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError
                                      userInfo:@{NSLocalizedDescriptionKey: msg}];
         }
