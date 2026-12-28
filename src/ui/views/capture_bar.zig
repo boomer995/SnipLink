@@ -397,6 +397,11 @@ pub const SizeEditor = struct {
     }
 };
 
+const more_commands = [_]ToolbarButtonId{
+    .tool_ellipse, .tool_line,  .tool_arrow,      .tool_marker, .tool_number, .tool_spot, .tool_lens,
+    .action_redo,  .action_ocr, .action_ocr_copy, .action_long, .action_rec,
+};
+
 pub const Popup = struct {
     rect: Rect = .{},
     row: i32 = 0,
@@ -408,7 +413,7 @@ pub const Popup = struct {
     grab: ?i32 = null,
     opacity: bool = false,
     families: []const [:0]const u8 = &.{},
-    commands: [11]ToolbarButtonId = @splat(.none),
+    commands: [more_commands.len]ToolbarButtonId = @splat(.none),
 
     fn edge(self: *const Popup) i32 {
         return self.rect.right - if (self.rows < self.count) @divTrunc(self.row, 2) else @as(i32, 0);
@@ -487,13 +492,23 @@ fn button_icon(btn: ToolbarButtonId) icons.IconKind {
     };
 }
 
+// Shapes and brushes each have a variant slot. A line and an arrow always
+// have their own targets, including when the user remembered a dashed style.
+const annotation_buttons = [_]ToolbarButtonId{
+    .tool_rect, .tool_line, .tool_arrow, .tool_pen, .tool_mosaic, .tool_text, .tool_number, .tool_spot, .tool_lens,
+};
+const toolbar_buttons = annotation_buttons ++ [_]ToolbarButtonId{
+    .action_undo, .action_redo, .action_long,  .action_rec, .action_ocr, .action_ocr_copy,
+    .action_pin,  .action_save, .action_close, .action_ok,
+};
+
 // Compute the property runs twice, once to measure and once to place. No separate
 // table of widths can get out of sync with the hit regions.
 pub const ToolbarLayout = struct {
     bar_rect: Rect = .{},
     prop_rect: Rect = .{},
-    buttons: [18]ToolbarButtonId = @splat(.none),
-    button_rects: [18]Rect = @splat(.{}),
+    buttons: [toolbar_buttons.len]ToolbarButtonId = @splat(.none),
+    button_rects: [toolbar_buttons.len]Rect = @splat(.{}),
     sep_rects: [6]Rect = @splat(.{}),
     sep_count: usize = 0,
     size_rects: [3]Rect = @splat(.{}),
@@ -502,7 +517,7 @@ pub const ToolbarLayout = struct {
     action_rects: [9]Rect = @splat(.{}),
     action_ids: [9]PropActionId = @splat(.none),
     action_count: usize = 0,
-    stroke: u8 = 0,
+    arrow_stroke: u8 = 3,
     button: i32 = 30,
     pad: i32 = 4,
     sep: i32 = 9,
@@ -592,11 +607,15 @@ pub const ToolbarLayout = struct {
     }
 
     pub fn compute(sel: Rect, bounds: Rect, scale: f32, show_props: bool, state: PropBarState, position: ?types.Point) ToolbarLayout {
-        var b = ToolbarLayout{ .stroke = state.groups.stroke };
+        const stroke = state.groups.stroke;
+        const uniform = if (stroke < 3) state.uniform_arrow else stroke >= 6;
+        var b = ToolbarLayout{ .arrow_stroke = stroke % 3 + @as(u8, if (uniform) 6 else 3) };
         const gap = px(6, scale);
-        const count: i32 = 14 + @as(i32, @intFromBool(Actions.visible(.action_long, state.pin_edit, state.show_ocr))) +
-            @as(i32, @intFromBool(Actions.visible(.action_rec, state.pin_edit, state.show_ocr))) +
-            2 * @as(i32, @intFromBool(Actions.visible(.action_ocr, state.pin_edit, state.show_ocr)));
+        const tools: comptime_int = annotation_buttons.len;
+        var count: i32 = 0;
+        for (toolbar_buttons) |id| {
+            if (Actions.visible(id, state.pin_edit, state.show_ocr)) count += 1;
+        }
         const split = count * px(30, scale) + 2 * (px(9, scale) + px(4, scale)) > bounds.width();
         var bs = @min(px(30, scale), 255);
         var tw: i32 = 0;
@@ -607,7 +626,7 @@ pub const ToolbarLayout = struct {
             b.button = bs;
             b.pad = @max(1, px(4, float(bs) / 30));
             b.sep = @max(1, px(9, float(bs) / 30));
-            tw = 2 * b.pad + if (split) @max(8 * bs, (count - 8) * bs + b.sep) else count * bs + 2 * b.sep;
+            tw = 2 * b.pad + if (split) @max(tools * bs, (count - tools) * bs + b.sep) else count * bs + 2 * b.sep;
             pw = if (show_props) b.property_row(state, 0, 0) else 0;
             b.action_count = 0;
             b.sep_count = 0;
@@ -639,22 +658,18 @@ pub const ToolbarLayout = struct {
         }
         b.bar_rect = box(x, y, tw, th);
         var row = Run{ .bar = &b, .x = x + b.pad, .y = y + b.pad };
-        const order = [_]ToolbarButtonId{
-            tool_button(state.groups.shape), if (b.stroke < 3) .tool_line else .tool_arrow, tool_button(state.groups.brush),
-            .tool_mosaic,                    .tool_text,                                    .tool_number,
-            .tool_spot,                      .tool_lens,                                    .action_undo,
-            .action_redo,                    .action_long,                                  .action_rec,
-            .action_ocr,                     .action_ocr_copy,                              .action_pin,
-            .action_save,                    .action_close,                                 .action_ok,
-        };
         var n: usize = 0;
-        for (order, 0..) |id, i| {
+        for (toolbar_buttons) |id| {
             if (!Actions.visible(id, state.pin_edit, state.show_ocr)) continue;
-            if (i == 8 and split) {
+            if (n == tools and split) {
                 row.x = x + b.pad;
                 row.y += bs;
-            } else if (i == 8 or n == 10) row.separate();
-            b.buttons[n] = id;
+            } else if (n == tools or n == tools + 2) row.separate();
+            b.buttons[n] = switch (id) {
+                .tool_rect => tool_button(state.groups.shape),
+                .tool_pen => tool_button(state.groups.brush),
+                else => id,
+            };
             b.button_rects[n] = row.take(1);
             n += 1;
         }
@@ -676,14 +691,10 @@ pub const ToolbarLayout = struct {
 
     // Shift+F10 exposes the 1.x shortcuts without adding a permanent button.
     pub fn more(self: *const ToolbarLayout, bounds: Rect, sel: Rect, state: PropBarState, actions: Actions, cfg: *const config.Config, host: *const types.Platform) Popup {
-        const ids = [_]ToolbarButtonId{
-            .tool_ellipse, .tool_line,  .tool_marker,     .tool_number, .tool_spot,  .tool_lens,
-            .action_redo,  .action_ocr, .action_ocr_copy, .action_long, .action_rec,
-        };
         var menu = Popup{ .hover = 0 };
         var width = self.button * 6;
         const row = @divTrunc(self.button * 4, 5);
-        for (ids) |id| {
+        for (more_commands) |id| {
             if (!Actions.visible(id, state.pin_edit, state.show_ocr) or !actions.enabled(id)) continue;
             menu.commands[menu.count] = id;
             menu.count += 1;
@@ -822,10 +833,11 @@ pub fn render_toolbar(pixels: []u32, b: *const ToolbarLayout, active: ToolKind, 
         }
         const ink = if (id == .action_ok) pal.ok_green else pal.button_ink(disabled, selected);
         const size = float(px(18, scale));
-        if ((id == .tool_arrow or id == .tool_line) and b.stroke % 3 != 0) {
-            stroke_icon(&s, r, size, b.stroke, ink);
+        if ((id == .tool_arrow or id == .tool_line) and b.arrow_stroke % 3 != 0) {
+            const style = if (id == .tool_line) b.arrow_stroke % 3 else b.arrow_stroke;
+            stroke_icon(&s, r, size, style, ink);
         } else {
-            icon(&s, r, size, if (id == .tool_arrow and b.stroke >= 6) .arrow_uniform else button_icon(id), ink);
+            icon(&s, r, size, if (id == .tool_arrow and b.arrow_stroke >= 6) .arrow_uniform else button_icon(id), ink);
         }
     }
 }

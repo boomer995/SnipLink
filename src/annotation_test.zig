@@ -273,6 +273,121 @@ const PreviewHost = struct {
     }
 };
 
+test "line and arrow stay distinct in full and split capture toolbars for all stroke styles" {
+    const bar = @import("ui/views/capture_bar.zig");
+    const palette = @import("ui/theme.zig").UiPalette.from_theme(false);
+    const actions = bar.Actions{ .undo = true, .redo = true, .capture_region = true, .platform = &.{} };
+    for ([_]i32{ 1200, 360 }) |width| {
+        const bounds = types.Rect{ .right = width, .bottom = 900 };
+        for (0..9) |stroke| {
+            const b = bar.ToolbarLayout.compute(bounds, bounds, 1, false, .{ .groups = .{ .stroke = @intCast(stroke) } }, null);
+            const line = b.button_rect(.tool_line) orelse return error.MissingLine;
+            const arrow = b.button_rect(.tool_arrow) orelse return error.MissingArrow;
+            const undo = b.button_rect(.action_undo) orelse return error.MissingUndo;
+            try expect(!line.is_empty() and !arrow.is_empty());
+            try equal(line.top, arrow.top);
+            try equal(line.right, arrow.left);
+            try equal(width == 360, undo.top > arrow.top);
+            try expect(bounds.intersect(b.bar_rect).equals(b.bar_rect));
+            for (b.buttons, b.button_rects) |button, rect| {
+                if (button == .none) continue;
+                try expect(b.bar_rect.intersect(rect).equals(rect));
+                try equal(button, b.hit_button(rect.left, rect.top));
+            }
+
+            // A shared dashed or dotted stroke must never paint the same glyph twice.
+            const stride: usize = @intCast(b.bar_rect.width());
+            const pixels = try std.testing.allocator.alloc(u32, stride * @as(usize, @intCast(b.bar_rect.height())));
+            defer std.testing.allocator.free(pixels);
+            bar.render_toolbar(pixels, &b, .none, .none, .none, actions, palette);
+            const size: usize = @intCast(b.button);
+            for (0..size) |y| {
+                const row = (@as(usize, @intCast(line.top - b.bar_rect.top)) + y) * stride;
+                const x = row + @as(usize, @intCast(line.left - b.bar_rect.left));
+                if (!std.mem.eql(u32, pixels[x..][0..size], pixels[x + size ..][0..size])) break;
+            } else return error.IdenticalLineAndArrow;
+        }
+    }
+}
+
+fn click(s: *Session, r: types.Rect) void {
+    const x = @divTrunc(r.left + r.right, 2);
+    const y = @divTrunc(r.top + r.bottom, 2);
+    pointer(s, .down, x, y, 0);
+    pointer(s, .up, x, y, 0);
+}
+
+test "a fresh capture can draw an arrow directly then switch to line and edit its style" {
+    for ([_]i32{ 1200, 360 }) |width| {
+        var cfg = config.Config{};
+        var s = editor(&cfg, .none);
+        defer s.deinit();
+        var host = PreviewHost{};
+        const platform = host.platform();
+        s.platform = &platform;
+        s.displays.displays[0].pixel_width = width;
+        s.selection.right = width - 20;
+        s.dirty_layers = true;
+        s.dirty_toolbar = true;
+        s.flush_layers();
+        try expect(host.toolbar and !host.properties);
+        click(&s, s.tb_layout.button_rect(.tool_arrow) orelse return error.MissingArrow);
+        try equal(Tool.arrow, s.active_tool);
+        try expect(host.properties);
+        click(&s, s.tb_layout.action_rect(.variants));
+        try equal(9, s.popup.count);
+        try equal(3, s.popup.selected);
+        click(&s, s.popup.item(7));
+        drag(&s, 80, 180, 190, 60, 0);
+        try equal(1, s.annotations.items.items.len);
+        const arrow = s.annotations.items.items[0];
+        try expect(arrow.tool == .arrow and arrow.uniform_arrow and arrow.line_style == .dashed);
+
+        click(&s, s.tb_layout.button_rect(.tool_line) orelse return error.MissingLine);
+        try equal(Tool.line, s.active_tool);
+        try expect(s.picked_anno == null);
+        drag(&s, 80, 300, 190, 60, 0);
+        try equal(2, s.annotations.items.items.len);
+        try equal(Tool.line, s.annotations.items.items[1].tool);
+        click(&s, s.tb_layout.action_rect(.variants));
+        try equal(9, s.popup.count);
+        try expect(s.popup.selected < 3);
+        click(&s, s.popup.item(2));
+        try expect(s.annotations.items.items[1].line_style == .dotted);
+        try equal(Tool.arrow, s.annotations.items.items[0].tool);
+        click(&s, s.tb_layout.button_rect(.tool_arrow) orelse return error.MissingArrow);
+        try equal(Tool.arrow, s.active_tool);
+        for ([_]Tool{ .line, .arrow }) |tool| {
+            s.on_key(&.{ .virtual_key = 0x79, .modifiers = types.MOD_SHIFT, .is_down = true }); // Shift+F10
+            for (s.popup.commands[0..s.popup.count], 0..) |command, i| {
+                if (command != @import("ui/views/capture_bar.zig").tool_button(tool)) continue;
+                click(&s, s.popup.item(@intCast(i)));
+                break;
+            } else return error.MissingMenuCommand;
+            try equal(tool, s.active_tool);
+        }
+    }
+}
+
+test "line and arrow shortcuts select the matching tools and respect remapping" {
+    var cfg = config.Config{};
+    var s = editor(&cfg, .none);
+    defer s.deinit();
+    const mods = if (@import("builtin").os.tag == .macos) types.MOD_SUPER else types.MOD_CTRL;
+    const line = types.KeyEvent{ .key = .num_3, .virtual_key = '3', .modifiers = mods, .is_down = true };
+    const arrow = types.KeyEvent{ .key = .num_4, .virtual_key = '4', .modifiers = mods, .is_down = true };
+    s.on_key(&line);
+    try equal(Tool.line, s.active_tool);
+    s.on_key(&arrow);
+    s.on_key(&arrow);
+    try equal(Tool.arrow, s.active_tool);
+    @import("core/ini.zig").parse(&cfg, "[sniplite]\nbind_line=Ctrl+4\nbind_arrow=Ctrl+3\n");
+    s.on_key(&arrow);
+    try equal(Tool.line, s.active_tool);
+    s.on_key(&line);
+    try equal(Tool.arrow, s.active_tool);
+}
+
 test "the eyedropper exposes the toolbar area and restores both bars on cancel" {
     var cfg = config.Config{};
     var s = editor(&cfg, .rect);

@@ -22,11 +22,19 @@ Mac 应用使用临时签名，未经 Apple 公证。Windows 程序未做发布�
 | 默认操作 | Mac | Windows |
 | --- | --- | --- |
 | 框选截图 | Option+W | Alt+W |
+| 选区内画箭头 | ⌘4 | Ctrl+4 |
+| 选区内画直线 | ⌘3 | Ctrl+3 |
 | 框选识字 | Option+C | Alt+C |
 | 剪贴板历史 | Option+Shift+V | Alt+Shift+V |
 | 贴图 | F3 | F3 |
 
 「首选项 → 快捷键」可修改或禁用上述绑定。2.0.2 将旧版默认识字键 Shift+C 改为 Option+C 或 Alt+C，避免拦截大写 C。首次从 2.0 升级会同时迁移默认的 F1 和 F4。已迁移后改回的 F1、F4 及其他自定义或禁用设置会保留。若新组合在 SnipLink 内已被占用，截图和识字分别尝试 F1 和 F4。备用键也被占用时该项留空。历史快捷键发生冲突时直接留空，仍可用菜单打开。请留意与原版 SnipLite 或其他应用的全局快捷键冲突。
+
+## 截图标注
+
+框选区域并松开鼠标后，点击标注工具栏从左数第三个 **箭头 ↗**，从箭尾拖到要指向的位置，按 Enter 复制截图。第二个按钮是直线，两者可以直接切换。选中箭头后，使用下方的样式和颜色控件调整线型、粗细和颜色。
+
+![框选后标注工具栏，左起第三个蓝色按钮是箭头](docs/arrow-toolbar.png)
 
 ## 共享与历史
 
@@ -73,11 +81,13 @@ Mac 应用使用临时签名，未经 Apple 公证。Windows 程序未做发布�
 在 Apple 芯片 Mac 上准备 Xcode 命令行工具、Zig 0.17.1、Go 1.25 或以上及 Python 3。首次构建需要联网获取按哈希校验的 OCR 资源。在仓库根目录执行以下命令，两个参数均使用绝对路径。不同版本使用独立的构建目录。
 
 ```bash
-mkdir -p "$PWD/build/2.0.2" "$PWD/build/packages"
-./scripts/build-sniplink.sh "$PWD/build/2.0.2" "$PWD/build/packages"
+mkdir -p "$PWD/build/2.0.3" "$PWD/build/packages"
+./scripts/build-sniplink.sh "$PWD/build/2.0.3" "$PWD/build/packages"
 ```
 
-本地签名应用在 `build/2.0.2/mac/SnipLink.app`。两份分发包为 `build/packages/SnipLink-macOS-arm64.zip` 和 `build/packages/SnipLink-Windows-x64.zip`。单独执行上游的 `zig build` 只生成截图主程序，运行共享与历史功能需要同一可执行目录中的助手。
+本地签名应用在 `build/2.0.3/mac/SnipLink.app`。两份分发包为 `build/packages/SnipLink-macOS-arm64.zip` 和 `build/packages/SnipLink-Windows-x64.zip`。单独执行上游的 `zig build` 只生成截图主程序，运行共享与历史功能需要同一可执行目录中的助手。
+
+2.0.3 发布包沿用 2.0.2 的 Mac 同步助手，以保留原有的钥匙串访问身份。要在完整 Git 工作区复用它，请在构建前将 `SNIPLINK_MAC_SYNC_202` 设置为旧版 `SnipLink.app/Contents/MacOS/sniplink-sync` 的绝对路径。脚本会检查源码、文件摘要和签名。未指定时会从源码编译并重新签名。
 
 ## 验证
 
@@ -91,6 +101,6 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o ../build/sniplink-windows.test.exe .
 ```
 
-本次 2.0.2 构建通过 42 项原生核心测试、20 项 Mac 同步与历史测试及两端 Go 静态检查。在隔离的命名剪贴板中验证了原图恢复及防回传，浏览器联调使用两块测试剪贴板与本机回环连接。存储测试替换了系统密钥接口，未检查用户登录钥匙串或真实 Windows 账户。最后一条命令交叉编译 Windows 测试程序。两台电脑上的配对、复制、粘贴和历史记录操作见[快速开始](快速开始.md)。
+本次 2.0.3 构建通过 45 项原生核心测试、20 项 Mac 同步与历史测试及两端 Go 静态检查。在隔离的命名剪贴板中验证了原图恢复及防回传，浏览器联调使用两块测试剪贴板与本机回环连接。存储测试替换了系统密钥接口，未检查用户登录钥匙串或真实 Windows 账户。最后一条命令交叉编译 Windows 测试程序。两台电脑上的配对、复制、粘贴和历史记录操作见[快速开始](快速开始.md)。
 
 上游源码基线为 `6f20f64e8d06820bb2db0777b24eafe1b4ea7dae`。原作者署名和授权见 [LICENSE](LICENSE)。二进制包含 Go 运行时及上游 OCR 依赖的许可文件。
