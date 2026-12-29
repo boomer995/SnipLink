@@ -6,6 +6,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -110,5 +112,49 @@ func TestWinBitmap(t *testing.T) {
 	le.PutUint32(v5[8:], 0x80000000)
 	if c, _ := winReadDIB(v5); c.Kind != 0 {
 		t.Fatal("accepted oversized DIB")
+	}
+}
+
+func TestWinFileBlocks(t *testing.T) {
+	board := &winBoard{exclude: 0xc001, dropEffect: 0xc002}
+	paths := []string{"C:\\SnipLink\\文稿 01.txt", "C:\\SnipLink\\🌳.png"}
+	v, err := fileClip(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks, err := board.blocks(v)
+	if err != nil || len(blocks) != 3 {
+		t.Fatalf("file blocks: %d %v", len(blocks), err)
+	}
+	if blocks[0].format != board.exclude || blocks[1].format != board.dropEffect ||
+		!bytes.Equal(blocks[1].data, []byte{1, 0, 0, 0}) || blocks[2].format != cfHDrop ||
+		!bytes.Equal(blocks[2].data, winEncodeDrop(paths)) {
+		t.Fatal("missing exclusion marker, copy-only effect or file drop")
+	}
+	if _, err = board.blocks(clip{Kind: kindFiles, Data: []byte("corrupt")}); err == nil {
+		t.Fatal("malformed file metadata would replace the clipboard")
+	}
+	if winDropPath("C:\\NUL") || winDropPath("C:\\COM1") {
+		t.Fatal("accepted a reserved Windows device")
+	}
+}
+
+func TestWinReceivedZone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "收件.txt")
+	if err := os.WriteFile(path, []byte("unchanged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := markReceived(path); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path + ":Zone.Identifier"); err != nil || string(data) != "[ZoneTransfer]\r\nZoneId=3\r\n" {
+		t.Fatal("missing Internet zone on received file")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "unchanged" {
+		t.Fatal("zone marker changed the received data")
+	}
+	if markReceived(dir) == nil {
+		t.Fatal("accepted directory as received file")
 	}
 }

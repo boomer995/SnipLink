@@ -16,6 +16,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -29,6 +30,14 @@ func fingerprint(der []byte) string {
 	return hex.EncodeToString(hash[:])
 }
 
+// Either peer can turn off file transfer without disabling text or images.
+// Legacy peers negotiate their original protocol and never receive file frames.
+const (
+	protoFiles   = "sniplink/2"
+	protoNoFiles = "sniplink/2-text-image"
+	protoLegacy  = "sniplink/1"
+)
+
 func tlsConfig(p pairing) (*tls.Config, error) {
 	key := ed25519.NewKeyFromSeed(p.Seed)
 	cert := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-24 * time.Hour), NotAfter: time.Now().AddDate(10, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature}
@@ -36,16 +45,20 @@ func tlsConfig(p pairing) (*tls.Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	protocols := []string{protoFiles, protoNoFiles, protoLegacy}
+	if p.NoFiles {
+		protocols = protocols[1:]
+	}
 	cfg := &tls.Config{
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 		MinVersion:   tls.VersionTLS13, SessionTicketsDisabled: true,
-		NextProtos: []string{"sniplink/1"},
+		NextProtos: protocols,
 		// Peers have no DNS names or shared CA. TLS proves possession, then
 		// a one-time pairing code authenticates the first session. Subsequent
 		// sessions must match the approved peer's SPKI on BOTH ends.
 		InsecureSkipVerify: p.Role == "join",
 		VerifyConnection: func(cs tls.ConnectionState) error {
-			if cs.NegotiatedProtocol != "sniplink/1" || len(cs.PeerCertificates) != 1 {
+			if !slices.Contains(protocols, cs.NegotiatedProtocol) || len(cs.PeerCertificates) != 1 {
 				return errPin
 			}
 			peer := cs.PeerCertificates[0]
@@ -335,7 +348,7 @@ func (c *controller) session(a *attempt, raw net.Conn, p *pairing, name string) 
 	if err := c.authenticate(a, conn, p, name); err != nil {
 		return err
 	}
-	return c.syncClipboard(a, conn)
+	return c.syncClipboard(a, conn, conn.ConnectionState().NegotiatedProtocol)
 }
 
 func (c *controller) run(a *attempt, p pairing, name string) {

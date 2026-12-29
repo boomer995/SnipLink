@@ -5,7 +5,7 @@ package main
 #include <stdint.h>
 #include <stdlib.h>
 uint64_t boardRevision(const char *name);
-int readBoard(const char *name, void **out, int *size, int paste);
+int readBoard(const char *name, void **out, int *size, int paste, int maxFiles);
 uint64_t writeBoard(const char *name,int kind, const void *bytes, size_t size, int remote);
 void releaseTestBoard(const char *name);
 */
@@ -39,7 +39,7 @@ func (b *macBoard) Read() (clip, error) { return b.read(0) }
 func (b *macBoard) read(paste C.int) (clip, error) {
 	var ptr unsafe.Pointer
 	var size C.int
-	kind := C.readBoard(b.name, &ptr, &size, paste)
+	kind := C.readBoard(b.name, &ptr, &size, paste, maxFileItems)
 	if kind < 0 {
 		return clip{}, errors.New("pasteboard unreadable or too large")
 	}
@@ -47,11 +47,21 @@ func (b *macBoard) read(paste C.int) (clip, error) {
 		return clip{}, nil
 	}
 	defer C.free(ptr)
-	return clip{byte(kind), C.GoBytes(ptr, size)}, nil
+	v := clip{byte(kind), C.GoBytes(ptr, size)}
+	if v.Kind == kindFiles {
+		if _, err := filePaths(v); err != nil {
+			return clip{}, err
+		}
+	}
+	return v, nil
 }
 func (b *macBoard) Write(v clip) (uint64, error) { return b.put(v, 1) }
 func (b *macBoard) put(v clip, remote C.int) (uint64, error) {
-	if !v.valid() {
+	if v.Kind == kindFiles {
+		if _, err := filePaths(v); err != nil {
+			return 0, err
+		}
+	} else if !v.valid() {
 		return 0, errFrame
 	}
 	if v.Kind == kindPNG {

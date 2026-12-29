@@ -12,8 +12,9 @@ package main
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 enum { historyLocked = 1 };
+enum { loginRead, loginAdd, loginAuthorize };
 static OSStatus historyLoginItem(const char *path, const char *account,
-                                 void *key, int add) {
+                                 void *key, int operation) {
     static const char service[] = "local.sniplink.desktop.history";
     Boolean allowed = false;
     OSStatus rc = SecKeychainGetUserInteractionAllowed(&allowed);
@@ -27,8 +28,11 @@ static OSStatus historyLoginItem(const char *path, const char *account,
     if (rc == errSecSuccess && login == NULL) rc = errSecNoSuchKeychain;
     if (rc == errSecSuccess) rc = SecKeychainGetStatus(login, &flags);
     if (rc == errSecSuccess && !(flags & kSecUnlockStateStatus)) rc = historyLocked;
+    // Only the explicit retry of a failed read may ask the OS for consent.
+    if (rc == errSecSuccess && operation == loginAuthorize)
+        rc = SecKeychainSetUserInteractionAllowed(true);
     if (rc == errSecSuccess) {
-        if (add) {
+        if (operation == loginAdd) {
             rc = SecKeychainAddGenericPassword(login, sizeof(service)-1, service,
                     (UInt32)strlen(account), account, 32, key, NULL);
         } else {
@@ -73,31 +77,32 @@ const (
 	historyDuplicate = int(C.errSecDuplicateItem)
 	historyLocked    = int(C.historyLocked)
 	historyDenied    = int(C.errSecInteractionNotAllowed)
+	historyCanceled  = int(C.errSecUserCanceled)
+	loginRead        = int(C.loginRead)
+	loginAdd         = int(C.loginAdd)
+	loginAuthorize   = int(C.loginAuthorize)
 )
 
 func historyKey(dir string, create bool) ([]byte, error) {
-	historyKeyMu.Lock()
-	defer historyKeyMu.Unlock()
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
 		return nil, errors.New("无法定位本机登录钥匙串。")
 	}
-	path := C.CString(filepath.Join(home, "Library", "Keychains", "login.keychain-db"))
-	defer C.free(unsafe.Pointer(path))
-	return loginHistoryKey(dir, create, func(account string, key []byte, add bool) int {
+	login := filepath.Join(home, "Library", "Keychains", "login.keychain-db")
+	return loginHistoryKey(dir, create, func(account string, key []byte, op int) int {
+		historyKeyMu.Lock()
+		defer historyKeyMu.Unlock()
+		path := C.CString(login)
+		defer C.free(unsafe.Pointer(path))
 		a := C.CString(account)
 		defer C.free(unsafe.Pointer(a))
-		var write C.int
-		if add {
-			write = 1
-		}
-		return int(C.historyLoginItem(path, a, unsafe.Pointer(&key[0]), write))
+		return int(C.historyLoginItem(path, a, unsafe.Pointer(&key[0]), C.int(op)))
 	})
 }
 
 // Never replace an existing key, including items restricted to an older app
 // signature. After opt-in, read back through the same noninteractive ACL path.
-func loginHistoryKey(dir string, create bool, access func(string, []byte, bool) int) ([]byte, error) {
+func loginHistoryKey(dir string, create bool, access func(string, []byte, int) int) ([]byte, error) {
 	path, err := filepath.Abs(dir)
 	if err != nil || dir == "" {
 		return nil, errors.New("无法定位剪贴板历史目录。")
@@ -105,31 +110,50 @@ func loginHistoryKey(dir string, create bool, access func(string, []byte, bool) 
 	hash := sha256.Sum256([]byte(path))
 	account := hex.EncodeToString(hash[:])
 	key := make([]byte, 32)
-	rc := access(account, key, false)
+	rc := access(account, key, loginRead)
 	if rc == historyMissing && create {
 		rand.Read(key)
-		rc = access(account, key, true)
+		rc = access(account, key, loginAdd)
 		clear(key)
 		if rc == 0 || rc == historyDuplicate {
-			rc = access(account, key, false)
+			rc = access(account, key, loginRead)
 		}
 	}
 	if rc == 0 {
 		return key, nil
 	}
 	clear(key)
+	if !create {
+		switch rc {
+		case historyDenied, C.errSecInteractionRequired, C.errSecAuthFailed, C.errSecNoAccessForItem:
+			return nil, &historyAccessPrompt{retry: func() ([]byte, error) {
+				buf := make([]byte, 32)
+				if result := access(account, buf, loginAuthorize); result != 0 {
+					clear(buf)
+					return nil, historyLoginError(result)
+				}
+				return buf, nil
+			}}
+		}
+	}
+	return nil, historyLoginError(rc)
+}
+
+func historyLoginError(rc int) error {
 	switch rc {
 	case historyMissing:
-		return nil, errors.New("登录钥匙串中找不到剪贴板历史密钥。")
+		return errors.New("登录钥匙串中找不到剪贴板历史密钥。")
 	case historyLocked:
-		return nil, errors.New("登录钥匙串已锁定，请解锁后重试。")
-	case historyDenied, C.errSecInteractionRequired, C.errSecAuthFailed, C.errSecUserCanceled, C.errSecMissingEntitlement, C.errSecNoAccessForItem:
-		return nil, errors.New("当前版本无权读取剪贴板历史密钥，请检查登录钥匙串中该项目的访问权限。")
+		return errors.New("登录钥匙串已锁定，请解锁后重试。")
+	case historyCanceled:
+		return errors.New("已取消授权，原有历史已保留。可点「开启历史记录」重试。")
+	case historyDenied, C.errSecInteractionRequired, C.errSecAuthFailed, C.errSecMissingEntitlement, C.errSecNoAccessForItem:
+		return errors.New("当前版本无权读取剪贴板历史密钥，请检查登录钥匙串中该项目的访问权限。")
 	case C.errSecReadOnly:
-		return nil, errors.New("登录钥匙串为只读，无法保存剪贴板历史密钥。")
+		return errors.New("登录钥匙串为只读，无法保存剪贴板历史密钥。")
 	case C.errSecDecode:
-		return nil, errors.New("登录钥匙串中的剪贴板历史密钥格式错误。")
+		return errors.New("登录钥匙串中的剪贴板历史密钥格式错误。")
 	default:
-		return nil, errors.New("无法访问本机登录钥匙串，请检查钥匙串是否可用。")
+		return errors.New("无法访问本机登录钥匙串，请检查钥匙串是否可用。")
 	}
 }

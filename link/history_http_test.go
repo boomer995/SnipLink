@@ -152,7 +152,7 @@ func TestHistorySharingRequiresExplicitSend(t *testing.T) {
 	finishPair(t, h, j)
 	for _, c := range []*controller{h, j} {
 		stubHistory(t, c)
-		if err := c.enableHistory(); err != nil {
+		if err := c.enableHistory(true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -210,7 +210,7 @@ func TestHistoryRestart(t *testing.T) {
 	dir := t.TempDir()
 	c := newController(dir, "Desktop", defaultPort, b.open)
 	stubHistory(t, c)
-	if err := c.enableHistory(); err != nil {
+	if err := c.enableHistory(true); err != nil {
 		t.Fatal(err)
 	}
 	b.Write(textClip("saved"))

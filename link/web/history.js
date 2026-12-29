@@ -148,8 +148,10 @@ if (historyView) {
     $("historyEmpty").hidden = !!filtered.length;
     if (!filtered.length) {
       const none = items.length === 0;
-      setText($("emptyTitle"), !none ? "没有匹配的记录" : enabled ? "等待下一次复制" : "历史记录已关闭");
+      const recover = none && snapshot.needsAccess;
+      setText($("emptyTitle"), !none ? "没有匹配的记录" : recover ? "原有历史等待授权" : enabled ? "等待下一次复制" : "历史记录已关闭");
       setText($("emptyText"), !none ? "试试其他关键词，或清除筛选条件。" :
+        recover ? "允许后可查看已有记录，并继续记录新内容。取消授权会保留原有历史。" :
         enabled ? "从现在起，新复制或收到的文字和图片会出现在这里。" :
         "开启后，新复制或收到的文字和图片会在本机加密保存，重启后仍可查看。不会导入之前的内容。");
       $("emptyButton").hidden = none && enabled;
@@ -173,7 +175,8 @@ if (historyView) {
     poll?.abort();
     const sequence = ++generation;
     const controller = poll = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), command?.action === "share" ? 38000 : 15000);
+    const allowPrompt = command?.action === "enable" && snapshot?.needsAccess;
+    const timeout = setTimeout(() => controller.abort(), command?.action === "share" || allowPrompt ? 38000 : 15000);
     writing = !!command;
     if (command) {
       library.inert = true;
@@ -186,7 +189,7 @@ if (historyView) {
       if (sequence !== generation || document.hidden) return;
       const changed = next.version !== snapshot?.version;
       const query = search.value.trim();
-      const refreshRows = changed || command || next.connected !== snapshot?.connected ||
+      const refreshRows = changed || command || next.connected !== snapshot?.connected || next.needsAccess !== snapshot?.needsAccess ||
         (matches?.query || "") !== query;
       snapshot = {...next, items: next.items || snapshot?.items || []};
       if (command && success[command.action]) notify(success[command.action]);

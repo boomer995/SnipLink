@@ -76,27 +76,15 @@ plutil -replace CFBundleName -string SnipLink "$info"
 plutil -replace CFBundleDisplayName -string SnipLink "$info"
 plutil -replace CFBundleIdentifier -string local.sniplink.desktop "$info"
 plutil -replace NSLocalNetworkUsageDescription -string \
-    "Share clipboard text and images with a paired device, or send selected images to your configured Umi-OCR service." "$info"
-printf '%s\n' '"NSLocalNetworkUsageDescription" = "与已配对的设备共享剪贴板文字和图片，或将选区图片发送到你配置的 Umi-OCR 服务。";' \
+    "Share clipboard text, images and files with a paired device, or send selected images to your configured Umi-OCR service." "$info"
+printf '%s\n' '"NSLocalNetworkUsageDescription" = "与已配对的设备共享剪贴板文字、图片和文件，或将选区图片发送到你配置的 Umi-OCR 服务。";' \
     >> "$app/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
-printf '%s\n' '"NSLocalNetworkUsageDescription" = "與已配對的裝置共享剪貼簿文字和圖片，或將選取的圖片傳送至你設定的 Umi-OCR 服務。";' \
+printf '%s\n' '"NSLocalNetworkUsageDescription" = "與已配對的裝置共享剪貼簿文字、圖片和檔案，或將選取的圖片傳送至你設定的 Umi-OCR 服務。";' \
     >> "$app/Contents/Resources/zh-Hant.lproj/InfoPlist.strings"
 
 # Preserve the recorder's microphone entitlement. Sign the nested executable
 # first so the final bundle seal covers the exact helper being distributed.
-# A rebuild at a new Git revision changes Go's build metadata and the ad-hoc
-# signature. A UI-only release may retain the previous signed helper, preserving
-# its login Keychain identity. Require matching sources and the released hash.
-if [[ -n "${SNIPLINK_MAC_SYNC_202:-}" ]]; then
-    [[ "$(git rev-parse 'v2.0.2^{commit}')" == cb0912891ce55350ddb74bfff994219b8e73e644 ]]
-    git diff --quiet v2.0.2 -- link
-    [[ -z "$(git ls-files --others --exclude-standard -- link)" ]]
-    [[ "$(shasum -a 256 "$SNIPLINK_MAC_SYNC_202" | awk '{print $1}')" == d06ea730fe6b741d89d8384311ceae1ae970240e9f3a8893fcd3bcc93daa070e ]]
-    codesign --verify --strict "$SNIPLINK_MAC_SYNC_202"
-    cp "$SNIPLINK_MAC_SYNC_202" "$app/Contents/MacOS/sniplink-sync"
-else
-    codesign --force --options runtime --sign - --identifier local.sniplink.desktop.sync "$app/Contents/MacOS/sniplink-sync"
-fi
+codesign --force --options runtime --sign - --identifier local.sniplink.desktop.sync "$app/Contents/MacOS/sniplink-sync"
 codesign --force --options runtime --sign - --identifier local.sniplink.desktop --entitlements "$stage/audio.plist" "$app"
 codesign --verify --strict --deep "$app"
 codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -Fq '<key>com.apple.security.device.audio-input</key>'

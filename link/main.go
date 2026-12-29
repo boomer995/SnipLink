@@ -161,7 +161,14 @@ func runApp(parent int, show, history bool) error {
 		}
 	}()
 	hostname, _ := os.Hostname()
-	c := newController(dir, hostname, defaultPort, openClipboard)
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	fileRoot := filepath.Join(cache, "SnipLink", "ReceivedFiles")
+	cleanInterrupted(fileRoot)
+	pruneFiles(fileRoot, "", time.Now())
+	c := controllerWithCache(dir, fileRoot, hostname, defaultPort, openClipboard)
 	defer func() { c.hist.mu.Lock(); c.hist.stop(); c.hist.mu.Unlock() }()
 	srv := &http.Server{Handler: handler(c, ln.Addr().String(), ep.Token), ReadTimeout: 5 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	stopped := make(chan error, 1)
@@ -172,14 +179,21 @@ func runApp(parent int, show, history bool) error {
 			return err
 		}
 	}
-	select {
-	case <-parentDone(parent):
-		c.mu.Lock()
-		c.stopLocked()
-		c.mu.Unlock()
-		return nil
-	case err := <-stopped:
-		return err
+	parentExit := parentDone(parent)
+	sweep := time.NewTicker(time.Hour)
+	defer sweep.Stop()
+	for {
+		select {
+		case now := <-sweep.C:
+			pruneFiles(fileRoot, "", now)
+		case <-parentExit:
+			c.mu.Lock()
+			c.stopLocked()
+			c.mu.Unlock()
+			return nil
+		case err := <-stopped:
+			return err
+		}
 	}
 }
 

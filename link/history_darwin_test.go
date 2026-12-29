@@ -29,7 +29,7 @@ func TestDarwinHistoryNamedBoard(t *testing.T) {
 		return historyBoardHandle{b, &wg}, nil
 	})
 	stubHistory(t, c)
-	if err := c.enableHistory(); err != nil {
+	if err := c.enableHistory(true); err != nil {
 		t.Fatal(err)
 	}
 	defer c.hist.disable()

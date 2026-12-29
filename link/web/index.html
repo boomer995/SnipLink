@@ -134,6 +134,10 @@
           <input id="pin" aria-label="8 位配对码" inputmode="numeric" autocomplete="off" spellcheck="false" pattern="[0-9]{8}" maxlength="12" placeholder="输入 8 位配对码" required>
         </form>
         <div id="last" class="summary" role="status" hidden></div>
+        <div id="fileShare" hidden>
+          <button id="toggleFiles" class="record" role="switch" aria-checked="false" aria-describedby="fileHint">自动互传文件<span aria-hidden="true"></span></button>
+          <small id="fileHint"></small>
+        </div>
         <div class="buttons">
           <button data-action="cancel" hidden>取消</button>
           <button data-action="approve" class="primary" hidden>允许配对</button>
@@ -267,6 +271,9 @@
     <p>列表只显示同一局域网中已打开此页面、尚未配对的 SnipLink 电脑。请在信任的网络中使用，允许本地网络访问，并检查防火墙能否放行 UDP 47322（发现）和 TCP 47321（连接）。也可手动输入对方显示的 IPv4 地址。若另一台电脑的地址已变，请在两边解除配对后重连。</p>
     <h3>哪些内容会共享？</h3>
     <p>连接期间新复制的纯文字（最多 1 MiB）和图片（PNG 最多 24 MiB、3200 万像素）会在两台电脑间加密直传，替换对方的剪贴板内容。关闭此页面不会暂停共享。</p>
+    <h3>怎样复制文件？</h3>
+    <p>两端升级到 2.1.0 后，文件互传默认开启。用访达或资源管理器复制普通文件，收到后在另一台的目标文件夹粘贴。一次最多 256 个，合计 512 MiB。文件夹请先压缩。</p>
+    <p>即使没有粘贴，复制的文件也会发出。任一端关闭「自动互传文件」即可停止双向文件共享。接收端在本机缓存中临时保留文件，不写入剪贴板历史。请及时粘贴到其他文件夹。</p>
     <button class="primary" data-dismiss>知道了</button>
   </dialog>
   <dialog id="forgetDialog" aria-labelledby="forgetTitle">

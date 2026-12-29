@@ -41,10 +41,11 @@ var (
 	winLock          = clipKernel.NewProc("GlobalLock")
 	winUnlock        = clipKernel.NewProc("GlobalUnlock")
 	winCopy          = clipKernel.NewProc("RtlMoveMemory")
+	winDriveType     = clipKernel.NewProc("GetDriveTypeW")
 )
 
 type winBoard struct {
-	png, exclude, ignore, history, cloud uintptr
+	png, exclude, ignore, history, cloud, dropEffect uintptr
 }
 
 func openClipboard() (clipboard, error) {
@@ -55,6 +56,7 @@ func openClipboard() (clipboard, error) {
 		"Clipboard Viewer Ignore":                      &b.ignore,
 		"CanIncludeInClipboardHistory":                 &b.history,
 		"CanUploadToCloudClipboard":                    &b.cloud,
+		"Preferred DropEffect":                         &b.dropEffect,
 	} {
 		w, _ := syscall.UTF16PtrFromString(name)
 		id, _, err := winRegister.Call(uintptr(unsafe.Pointer(w)))
@@ -118,7 +120,7 @@ func (b *winBoard) snapshot() (uintptr, []byte, error) {
 		return 0, nil, err
 	}
 	defer winClose.Call()
-	if winHas(cfHDrop) || winHas(b.exclude) || winHas(b.ignore) {
+	if winHas(b.exclude) || winHas(b.ignore) {
 		return 0, nil, nil
 	}
 	for _, f := range []uintptr{b.cloud, b.history} {
@@ -128,6 +130,18 @@ func (b *winBoard) snapshot() (uintptr, []byte, error) {
 				return 0, nil, nil
 			}
 		}
+	}
+	// Explorer can advertise a thumbnail and a text representation alongside
+	// CF_HDROP. Never fall through to either when a file list is present.
+	if winHas(cfHDrop) {
+		if winHas(b.dropEffect) && !winAllowsCopy(winBytes(b.dropEffect, 4096)) {
+			return 0, nil, nil // A cut or link operation is local only.
+		}
+		data := winBytes(cfHDrop, winDropLimit)
+		if len(data) == 0 {
+			return 0, nil, errFrame
+		}
+		return cfHDrop, data, nil
 	}
 	// GlobalSize can include allocator padding. Only transmit through the PNG
 	// IEND chunk or the UTF-16 terminator, never the entire allocation.
@@ -155,6 +169,24 @@ func (b *winBoard) Read() (clip, error) {
 		return clip{}, err
 	}
 	switch f {
+	case cfHDrop:
+		paths := winDecodeDrop(data)
+		if len(paths) == 0 {
+			return clip{}, errFrame
+		}
+		// A drive-letter path can still be a mapped network share. Check
+		// once per volume, outside the system clipboard lock.
+		seen := make(map[string]bool)
+		for _, path := range paths {
+			root := path[:3]
+			if !seen[root] {
+				if !localVolume(path) {
+					return clip{}, errFrame
+				}
+				seen[root] = true
+			}
+		}
+		return fileClip(paths)
 	case b.png:
 		return clip{Kind: kindPNG, Data: data}, nil
 	case cfDIB, cfDIBV5:
@@ -171,27 +203,45 @@ type winBlock struct {
 	handle uintptr
 }
 
-func (b *winBoard) Write(c clip) (uint64, error) {
+func (b *winBoard) blocks(c clip) ([]winBlock, error) {
 	// Do not let a received item be uploaded a second time by Windows cloud
 	// clipboard, replayed by clipboard history, or reflected by another poll.
 	blocks := []winBlock{{format: b.exclude, data: []byte{1, 0, 0, 0}}}
 	switch c.Kind {
+	case kindFiles:
+		paths, err := filePaths(c)
+		if err != nil {
+			return nil, err
+		}
+		data := winEncodeDrop(paths)
+		if data == nil {
+			return nil, errFrame
+		}
+		// DROPEFFECT_COPY. Never let Explorer move the cached originals.
+		blocks = append(blocks, winBlock{format: b.dropEffect, data: []byte{1, 0, 0, 0}}, winBlock{format: cfHDrop, data: data})
 	case kindText:
 		data := winEncodeText(c.Data)
 		if data == nil {
-			return 0, errors.New("invalid clipboard text")
+			return nil, errors.New("invalid clipboard text")
 		}
 		blocks = append(blocks, winBlock{format: cfUnicodeText, data: data})
 	case kindPNG:
 		dib, err := winMakeDIB(c.Data)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		blocks = append(blocks, winBlock{format: b.png, data: c.Data}, winBlock{format: cfDIB, data: dib})
 	default:
-		return 0, errors.New("unsupported clipboard type")
+		return nil, errors.New("unsupported clipboard type")
 	}
+	return blocks, nil
+}
 
+func (b *winBoard) Write(c clip) (uint64, error) {
+	blocks, err := b.blocks(c)
+	if err != nil {
+		return 0, err
+	}
 	// Prepare all movable handles before replacing any local content.
 	defer func() {
 		for _, block := range blocks {

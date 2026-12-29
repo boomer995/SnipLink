@@ -34,7 +34,7 @@ const states = {
   reconnecting: ["重新连接中", "busy", "等待另一台电脑上线",
     "请确认两台电脑都已开启共享。重新连接后会自动恢复同步。"],
   paused: ["已暂停", "paused", "剪贴板共享已暂停",
-    "恢复共享后，只会同步新复制的文字和图片。"],
+    "恢复共享后，只会同步新复制的内容。"],
   offline: ["无法连接", "error", "无法连接本机服务",
     "请从本机 SnipLink 菜单重新打开「共享剪贴板」。"]
 };
@@ -107,6 +107,19 @@ function draw(s) {
     title = "正在完成配对";
     detail = "连接成功后将开始共享剪贴板。";
   }
+  if (state === "connected" && s.fileMode === "ready") {
+    detail = "复制文字、图片或文件，即可在另一台电脑粘贴。";
+  }
+  const shareFiles = Boolean(s.filesEnabled);
+  $("fileShare").hidden = !s.paired;
+  $("toggleFiles").setAttribute("aria-checked", String(shareFiles));
+  let hint = "复制即发送，每次最多 256 个文件，合计 512 MiB。";
+  if (!shareFiles) hint = "文件互传已关闭，仍可共享文字和图片。";
+  else if (state === "paused") hint = "共享已暂停，恢复后仅发送新复制的文件。";
+  else if (state !== "connected") hint = "连接后自动发送新复制的文件。";
+  else if (s.fileMode === "legacy") hint = "另一台电脑需升级到 2.1.0 或更高版本，才能互传文件。";
+  else if (s.fileMode === "off") hint = "另一台电脑已关闭文件互传，请在对方的共享页开启。";
+  setText($("fileHint"), hint);
   document.body.dataset.tone = tone;
   document.body.dataset.state = state;
   setText(statusLabel, label);
@@ -114,7 +127,9 @@ function draw(s) {
   setText($("description"), detail);
   setText($("privacy"), state === "idle"
     ? "搜索期间，局域网中的其他设备可看到本机名称。请仅在信任的网络中使用。"
-    : defaultPrivacy);
+    : (state === "confirm" || state === "waiting")
+      ? "配对后默认共享新复制的文字、图片和文件。可在共享页单独关闭文件互传。"
+      : defaultPrivacy);
   setText($("local"), s.name ? "本机 · " + s.name : "本机");
   setText($("ips"), addresses.join("\n"));
   setText($("peer"), s.peer || "另一台电脑");
@@ -194,6 +209,9 @@ async function refresh(command) {
   }
 }
 
+$("toggleFiles").onclick = () => {
+  if (displayed?.paired) refresh({action: displayed.filesEnabled ? "files-off" : "files-on"});
+};
 $("help").onclick = () => $("helpDialog").showModal();
 $("forget").onclick = () => $("forgetDialog").showModal();
 document.querySelectorAll("[data-dismiss]").forEach(button => {

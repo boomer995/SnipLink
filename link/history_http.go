@@ -25,12 +25,13 @@ type historyCommand struct {
 	Limit  int    `json:"limit"`
 }
 type historyState struct {
-	Enabled   bool           `json:"enabled"`
-	Limit     int            `json:"limit"`
-	Connected bool           `json:"connected"`
-	Version   uint64         `json:"version"`
-	Error     string         `json:"error"`
-	Items     *[]historyItem `json:"items,omitempty"`
+	Enabled     bool           `json:"enabled"`
+	Limit       int            `json:"limit"`
+	Connected   bool           `json:"connected"`
+	Version     uint64         `json:"version"`
+	Error       string         `json:"error"`
+	NeedsAccess bool           `json:"needsAccess,omitempty"`
+	Items       *[]historyItem `json:"items,omitempty"`
 }
 type recallRequest struct {
 	ctx  context.Context
@@ -106,7 +107,7 @@ func (c *controller) historyAction(ctx context.Context, cmd historyCommand) erro
 	h := c.hist
 	switch cmd.Action {
 	case "enable":
-		return c.enableHistory()
+		return c.enableHistory(true)
 	case "disable":
 		return h.disable()
 	case "copy", "share":
@@ -176,6 +177,8 @@ func (c *controller) historySnapshot(known uint64, query string) historyState {
 	s := historyState{Enabled: h.watch != nil, Limit: h.data.Limit, Connected: connected, Version: h.version, Error: h.problem}
 	if err != nil {
 		s.Error = err.Error()
+		var prompt *historyAccessPrompt
+		s.NeedsAccess = errors.As(err, &prompt)
 	}
 	if known == h.version {
 		return s

@@ -21,22 +21,24 @@ import (
 type pairing struct {
 	Seed                     []byte
 	Pin, Address, Peer, Role string
-	Paused                   bool
+	Paused, NoFiles          bool
 }
 
 type status struct {
-	Devices   []device `json:"devices"`
-	Entered   bool     `json:"entered"`
-	State     string   `json:"state"`
-	Name      string   `json:"name"`
-	Addresses []string `json:"addresses"`
-	Peer      string   `json:"peer"`
-	Address   string   `json:"address"`
-	Role      string   `json:"role"`
-	Code      string   `json:"code"`
-	Error     string   `json:"error"`
-	Last      string   `json:"last"`
-	Paired    bool     `json:"paired"`
+	Devices      []device `json:"devices"`
+	Entered      bool     `json:"entered"`
+	State        string   `json:"state"`
+	Name         string   `json:"name"`
+	Addresses    []string `json:"addresses"`
+	Peer         string   `json:"peer"`
+	Address      string   `json:"address"`
+	Role         string   `json:"role"`
+	Code         string   `json:"code"`
+	Error        string   `json:"error"`
+	Last         string   `json:"last"`
+	Paired       bool     `json:"paired"`
+	FilesEnabled bool     `json:"filesEnabled"`
+	FileMode     string   `json:"fileMode"`
 }
 type command struct {
 	Action  string `json:"action"`
@@ -47,6 +49,7 @@ type command struct {
 type controller struct {
 	mu           sync.Mutex
 	dir          string
+	fileRoot     string
 	port         int
 	bind         net.IP
 	lastVisit    time.Time
@@ -95,7 +98,10 @@ func privateIP(s string) bool {
 }
 
 func newController(dir, name string, port int, open func() (clipboard, error)) *controller {
-	c := &controller{dir: dir, port: port, open: open, st: status{Name: cleanName(name), State: "idle"}}
+	return controllerWithCache(dir, filepath.Join(dir, "ReceivedFiles"), name, port, open)
+}
+func controllerWithCache(dir, fileRoot, name string, port int, open func() (clipboard, error)) *controller {
+	c := &controller{dir: dir, fileRoot: fileRoot, port: port, open: open, st: status{Name: cleanName(name), State: "idle"}}
 	c.hist = newHistory(dir)
 	defer c.restoreHistory()
 	b, err := os.ReadFile(c.path())
@@ -159,6 +165,7 @@ func (c *controller) saveLocked(p pairing) error {
 func (c *controller) snapshot() status {
 	c.mu.Lock()
 	s := c.st
+	s.FilesEnabled = !c.pair.NoFiles
 	if s.State == "idle" && s.Error == "" {
 		s.Error = c.discoveryErr
 	}
@@ -296,6 +303,24 @@ func (c *controller) control(cmd command) error {
 			break
 		}
 		c.resetLocked("")
+		return nil
+	case "files-on", "files-off":
+		if !c.st.Paired {
+			break
+		}
+		p := c.pair
+		p.NoFiles = cmd.Action == "files-off"
+		if p.NoFiles == c.pair.NoFiles {
+			return nil
+		}
+		if err := c.saveLocked(p); err != nil {
+			return err
+		}
+		c.st.Last = ""
+		// Re-negotiate with a new revision baseline, even if a transfer is active.
+		if !p.Paused {
+			c.startLocked()
+		}
 		return nil
 	case "pause", "resume":
 		if !c.st.Paired {

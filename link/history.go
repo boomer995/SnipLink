@@ -29,7 +29,18 @@ var (
 	errHistoryRead    = errors.New("无法读取本机历史，文件可能已损坏。请检查目录和密钥权限。")
 	errHistoryWrite   = errors.New("无法保存历史，请检查本机目录权限及剩余空间。")
 	errHistoryMissing = errors.New("记录已删除或不存在。")
+	errHistoryPending = errors.New("正在等待系统授权读取原有历史密钥。")
 )
+
+// The key provider can offer a single, read-only retry for an existing
+// catalog. Only a user-initiated enable action may invoke it.
+type historyAccessPrompt struct {
+	retry func() ([]byte, error)
+}
+
+func (*historyAccessPrompt) Error() string {
+	return "新版 SnipLink 需要读取原有历史密钥。点「开启历史记录」或打开「记录新内容」，按系统提示允许访问登录钥匙串。"
+}
 
 // Each item and the catalog have separate nonces and authenticated names.
 // No preview, device name, time or content hash is stored in plaintext.
@@ -55,15 +66,16 @@ type historyIndex struct {
 	Items []historyEntry // newest first, independent of the presentation order
 }
 type historyStore struct {
-	mu      sync.Mutex
-	dir     string
-	key     func(string, bool) ([]byte, error)
-	box     cipher.AEAD
-	data    historyIndex
-	version uint64
-	problem string
-	watch   chan struct{}
-	last    uint64
+	mu          sync.Mutex
+	dir         string
+	key         func(string, bool) ([]byte, error)
+	box         cipher.AEAD
+	authorizing bool
+	data        historyIndex
+	version     uint64
+	problem     string
+	watch       chan struct{}
+	last        uint64
 }
 
 func newHistory(dir string) *historyStore {
@@ -121,6 +133,9 @@ func (h *historyStore) write(name string, raw []byte) error {
 // With no opt-in or existing catalog, even opening the panel must never
 // provision a key, read the clipboard, or create any history files.
 func (h *historyStore) load(create bool) error {
+	if h.authorizing {
+		return errHistoryPending
+	}
 	if h.box != nil {
 		return nil
 	}
@@ -151,6 +166,10 @@ func (h *historyStore) load(create bool) error {
 		return err
 	}
 	defer clear(key)
+	return h.openIndex(key, fresh)
+}
+
+func (h *historyStore) openIndex(key []byte, fresh bool) error {
 	if len(key) != 32 {
 		return errHistoryRead
 	}
@@ -324,7 +343,7 @@ func (h *historyStore) record(v clip, device string, local bool, rev uint64) {
 	}
 }
 
-func (c *controller) enableHistory() error {
+func (c *controller) enableHistory(interactive bool) error {
 	h := c.hist
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -332,7 +351,26 @@ func (c *controller) enableHistory() error {
 		return nil
 	}
 	if err := h.load(true); err != nil {
-		return err
+		var prompt *historyAccessPrompt
+		if !interactive || !errors.As(err, &prompt) {
+			return err
+		}
+		// A system dialog can stay open indefinitely. Don't stall clipboard
+		// sharing while waiting, or let another tab open a second dialog.
+		h.authorizing = true
+		h.mu.Unlock()
+		key, readErr := prompt.retry()
+		h.mu.Lock()
+		h.authorizing = false
+		defer clear(key)
+		if readErr != nil {
+			return readErr
+		}
+		// "Allow once" must work without a second keychain lookup. Never
+		// create a replacement catalog during recovery.
+		if err := h.openIndex(key, false); err != nil {
+			return err
+		}
 	}
 	// Take the baseline before returning success, without reading the old item.
 	runtime.LockOSThread()
@@ -363,6 +401,9 @@ func (h *historyStore) stop() {
 func (h *historyStore) disable() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.authorizing {
+		return errHistoryPending
+	}
 	h.stop()
 	h.version++
 	if err := os.Remove(h.path("enabled")); err != nil && !os.IsNotExist(err) {
@@ -372,7 +413,7 @@ func (h *historyStore) disable() error {
 }
 func (c *controller) restoreHistory() {
 	if c.hist.optedIn() {
-		if err := c.enableHistory(); err != nil {
+		if err := c.enableHistory(false); err != nil {
 			c.hist.mu.Lock()
 			// If the key cannot be opened, the UI shows recording as off.
 			// Prevent a later restart from silently resuming it.
