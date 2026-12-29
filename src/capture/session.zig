@@ -21,6 +21,7 @@ const capture_image = @import("image.zig");
 const hdr_png = @import("../graphics/hdr.zig");
 const config = @import("../core/config.zig");
 
+const screen_history = @import("screens.zig");
 const rotation_ui = @import("rotation.zig");
 const Rotation = rotation_ui.Rotation;
 const Point = types.Point;
@@ -78,6 +79,8 @@ pub const OverlaySession = struct {
     active_display: i32 = 0,
     last_region: Rect = .{},
     last_screen: Rect = .{},
+    screens: screen_history.History = .{},
+    browse: ?Browse = null,
 
     snap_rects: [types.MAX_SNAP_RECTS]Rect = @splat(.{}),
     snap_count: usize = 0,
@@ -211,6 +214,8 @@ pub const OverlaySession = struct {
         self.clear_live_anno();
         self.clear_edit_snapshot();
         self.annotations.deinit(self.allocator);
+        self.discard_browse();
+        self.screens.clear(self.allocator);
         self.clear_families();
         self.release_surfaces();
     }
@@ -612,6 +617,7 @@ pub const OverlaySession = struct {
         self.set_hover(.{}, false);
         self.dismiss_ocr(true);
         self.emit(.end, 0);
+        self.discard_browse();
         self.phase = .idle;
         self.intent = .edit;
         self.sampling_color = false;
@@ -689,6 +695,7 @@ pub const OverlaySession = struct {
     // A click can overtake a pending move. Never expand a stale preview to
     // an unseen parent window or the whole display.
     fn snap_at(self: *const OverlaySession, p: Point) Rect {
+        if (self.preview_frame()) |frame| return frame.region;
         if (self.snap_count == 0) return .{};
         // A window behind a different foreground window can still contain
         // the press point. Only accept a recent preview at the click position.
@@ -701,6 +708,7 @@ pub const OverlaySession = struct {
     // Receive asynchronous window/element snap rectangles from platform backend.
     pub fn on_snap_result(self: *OverlaySession, display_index: i32, rects: [*]const Rect, count: i32) void {
         if (self.phase != .choosing or self.size_editor != null or self.intent == .picker or display_index != self.active_display) return;
+        if (self.browse != null) return;
         const limit: usize = @intCast(@min(@max(count, 0), types.MAX_SNAP_RECTS));
         var n: usize = 0;
         for (rects[0..limit]) |r| {
@@ -790,6 +798,7 @@ pub const OverlaySession = struct {
 
         if (event.kind == .down) self.resize_fraction = .{ 0, 0 };
         if (self.phase == .choosing and self.size_editor == null and event.display_index != self.active_display) {
+            if (self.browse != null) return;
             self.setup_initial_layers();
             self.selection = .{};
             self.last_badge_w = -1;
@@ -987,8 +996,130 @@ pub const OverlaySession = struct {
         self.flush_layers();
     }
 
+    // Artwork is separate from the frozen desktop. A fresh drag can therefore
+    // select previously unseen pixels without copying old arrows or text.
+    const Browse = struct {
+        position: usize,
+        original: types.Display,
+        phase: Phase,
+        selection: Rect,
+        rotation: Rotation,
+        annotations: AnnotationList,
+        active_tool: ToolKind,
+        picked_anno: ?usize,
+    };
+
+    fn discard_browse(self: *OverlaySession) void {
+        if (self.browse) |*b| {
+            b.annotations.deinit(self.allocator);
+            self.browse = null;
+        }
+    }
+
+    fn preview_frame(self: *const OverlaySession) ?*const screen_history.Frame {
+        const b = self.browse orelse return null;
+        return self.screens.at(&b.original, b.position);
+    }
+
+    fn browse_screen(self: *OverlaySession, older: bool) void {
+        if (!self.cfg.keep_history or self.pin_edit or self.sink != null or self.intent != .edit or
+            self.ocr.open or self.ime_active or self.stitch_canvas.len != 0) return;
+        if (self.phase != .choosing and !self.settled(self.stream.session)) return;
+        // Never silently discard edits made on top of a recalled screen.
+        if (self.browse != null and self.phase == .editing and (self.annotations.can_undo() or self.annotations.can_redo())) return;
+        const show = self.platform.capture_background orelse return;
+        const current = if (self.browse) |b| b.position else 0;
+        if (!older and current == 0) return;
+        const next = if (older) current + 1 else current - 1;
+        const d = &self.displays.displays[@intCast(self.active_display)];
+        const frame = if (next == 0) null else self.screens.at(d, next) orelse return;
+        if (self.ensure_cpu_pixels() == null) return;
+        var marks = if (frame) |f| f.preview(self.allocator) catch return else AnnotationList{};
+        if (!show(self.platform.context, self.active_display, if (frame) |f| f.pixels.ptr else null, d.pixel_width, d.pixel_height)) {
+            marks.deinit(self.allocator);
+            return;
+        }
+        if (self.browse == null) {
+            self.browse = .{
+                .position = next,
+                .original = d.*,
+                .phase = self.phase,
+                .selection = self.selection,
+                .rotation = self.rotation,
+                .annotations = self.annotations,
+                .active_tool = self.active_tool,
+                .picked_anno = self.picked_anno,
+            };
+        } else self.annotations.deinit(self.allocator);
+        const b = &self.browse.?;
+        if (frame) |f| {
+            b.position = next;
+            d.* = f.display;
+            self.phase = .choosing;
+            self.selection = f.region;
+            self.rotation = f.rotation;
+            self.annotations = marks;
+            self.active_tool = .none;
+            self.picked_anno = null;
+        } else {
+            d.* = b.original;
+            self.phase = b.phase;
+            self.selection = b.selection;
+            self.rotation = b.rotation;
+            self.annotations = b.annotations;
+            self.active_tool = b.active_tool;
+            self.picked_anno = b.picked_anno;
+            self.browse = null;
+        }
+        self.recent_brush = null;
+        self.picker.ready = false;
+        self.snap_count = 0;
+        self.snap_index = 0;
+        self.snap_manual = false;
+        self.set_hover(.{}, false);
+        self.dirty_layers = true;
+        self.dirty_canvas = true;
+        self.dirty_toolbar = true;
+        self.dirty_magnifier = true;
+        self.dirty_badge = true;
+        self.last_badge_w = -1;
+        self.damage = null;
+        if (self.browse == null and self.phase == .choosing) {
+            if (self.platform.snap_query_async) |query| {
+                self.selection = .{};
+                query(self.platform.context, self.active_display, self.cursor, snap_trampoline, self);
+            }
+        }
+        self.flush_layers();
+    }
+
+    fn reset_preview(self: *OverlaySession) void {
+        const f = self.preview_frame() orelse return;
+        self.annotations.deinit(self.allocator);
+        self.annotations = f.preview(self.allocator) catch {
+            self.annotations = .{};
+            return self.cancel();
+        };
+        self.rotation = f.rotation;
+        self.selection = f.region;
+        self.dirty_canvas = true;
+        self.dirty_badge = true;
+        self.dirty_magnifier = true;
+    }
+
+    fn remember_screen(self: *OverlaySession) void {
+        if (!self.is_active() or self.browse != null or self.pin_edit or self.sink != null or !self.cfg.keep_history or
+            self.stitch_canvas.len != 0 or self.platform.capture_background == null or self.selection.is_empty()) return;
+        const display = self.ensure_cpu_pixels() orelse return;
+        self.screens.remember(self.allocator, display, self.selection, self.rotation, &self.annotations);
+    }
+
     pub fn recall(self: *OverlaySession, cmd: enum(i32) { shutdown = 1, clear, settings, restore, latest, available }) bool {
-        if (cmd == .clear or (cmd == .settings and !self.cfg.keep_history)) self.last_region = .{};
+        if (cmd == .shutdown or cmd == .clear or (cmd == .settings and !self.cfg.keep_history)) {
+            if (self.browse != null) self.cancel();
+            self.screens.clear(self.allocator);
+            self.last_region = .{};
+        }
         const history = self.platform.history orelse return false;
         return history(self.platform.context, @backingInt(cmd), null, 0, 0);
     }
@@ -1000,6 +1131,7 @@ pub const OverlaySession = struct {
             self.last_screen = self.displays.displays[@intCast(self.active_display)].bounds;
         }
         if (self.cfg.keep_history) {
+            self.remember_screen();
             if (self.platform.history) |history| _ = history(self.platform.context, 0, img.pixels.ptr, img.width, img.height);
         }
     }
@@ -1326,9 +1458,12 @@ pub const OverlaySession = struct {
             }
         }
         var binding = self.cfg.editor_binding(event);
-        if (binding == .none and self.phase == .choosing and self.intent == .edit and event.modifiers == 0 and self.sink == null) {
+        if (binding == .none and event.modifiers == 0 and (event.virtual_key == 188 or event.virtual_key == 190)) {
+            return self.browse_screen(event.virtual_key == 188);
+        }
+        if (binding == .none and self.phase == .choosing and self.intent == .edit and event.modifiers == 0 and self.sink == null and self.browse == null) {
             if (event.virtual_key == 'R' and !self.last_region.is_empty()) return self.restore_region();
-            if ((event.virtual_key == 33 or event.virtual_key == 188) and self.recall(.available)) {
+            if (event.virtual_key == 33 and self.recall(.available)) {
                 self.cancel();
                 _ = self.recall(.latest);
                 return;
@@ -1558,7 +1693,7 @@ pub const OverlaySession = struct {
             },
             .dragging_select => {
                 self.phase = .choosing;
-                self.selection = self.snap_at(self.cursor);
+                if (self.browse != null) self.reset_preview() else self.selection = self.snap_at(self.cursor);
                 self.dirty_magnifier = true;
                 self.dirty_layers = true;
                 self.dirty_badge = true;
@@ -1671,6 +1806,7 @@ pub const OverlaySession = struct {
         switch (self.phase) {
             .choosing => {
                 self.dirty_magnifier = true;
+                if (self.browse != null) return;
                 // Keep the wheel's choice on this control, not its siblings.
                 if (self.snap_manual and self.snap_count > 0 and !self.snap_rects[0].contains(self.cursor.x, self.cursor.y))
                     self.snap_manual = false;
@@ -2025,6 +2161,12 @@ pub const OverlaySession = struct {
         switch (self.phase) {
             .choosing => {
                 self.drag_anchor = self.cursor;
+                if (self.browse != null) {
+                    self.annotations.clear(self.allocator);
+                    self.rotation = .{};
+                    self.dirty_canvas = true;
+                    self.dirty_layers = true;
+                }
                 self.phase = .dragging_select;
             },
             .editing => {
@@ -2148,6 +2290,14 @@ pub const OverlaySession = struct {
         switch (self.phase) {
             .dragging_select => {
                 const moved = @abs(self.cursor.x - self.drag_anchor.x) > 3 or @abs(self.cursor.y - self.drag_anchor.y) > 3;
+                if (self.browse != null and (!released or !moved or !selectable(self.selection))) {
+                    self.phase = .choosing;
+                    self.reset_preview();
+                    if (self.phase == .idle) return;
+                    if (released and !moved and self.selection.contains(self.drag_anchor.x, self.drag_anchor.y)) self.accept_selection(false);
+                    self.dirty_layers = true;
+                    return;
+                }
                 if (released and !moved) self.selection = self.snap_at(self.drag_anchor);
                 if (!released or !selectable(self.selection)) {
                     self.phase = .choosing;
@@ -2902,6 +3052,7 @@ pub const OverlaySession = struct {
         const session = self.stream.session;
         const panel = if (dest == .dialog) self.platform.save_panel else null;
         if (panel) |show| show(self.platform.context, true);
+        if (!self.is_active() or session != self.stream.session) return false;
         const ok = self.write_output(dest);
         if (self.is_active() and session == self.stream.session) {
             if (ok) self.end_output(dest) else if (panel) |show| show(self.platform.context, false);
@@ -2912,6 +3063,7 @@ pub const OverlaySession = struct {
     // Freeze both representations before releasing the platform's frame. Keep
     // the 8-bit path for SDR-only clipboard readers, even in HDR mode.
     fn write_output(self: *OverlaySession, dest: Destination) bool {
+        const session = self.stream.session;
         const ctx = self.platform.context;
         const also_save = self.cfg.also_save_on_copy;
         const format = self.cfg.default_format;
@@ -2932,7 +3084,8 @@ pub const OverlaySession = struct {
             const w = self.selection.width();
             const h = self.selection.height();
             if (!send(ctx, png.ptr, png.len, @backingInt(dest), if (sdr) |img| img.pixels.ptr else null, w, h)) return false;
-            if (sdr) |img| self.remember_capture(img);
+            if (!self.is_active() or session != self.stream.session) return true;
+            if (sdr) |img| self.remember_capture(img) else self.remember_screen();
             if (dest != .clipboard or !also_save) return true;
             self.end_output(dest);
             _ = send(ctx, png.ptr, png.len, @backingInt(Destination.automatic), null, w, h);
@@ -2945,6 +3098,7 @@ pub const OverlaySession = struct {
             .clipboard => {
                 const copy = self.platform.clipboard_write_image orelse return false;
                 if (!copy(ctx, img.pixels.ptr, img.width, img.height, img.width)) return false;
+                if (!self.is_active() or session != self.stream.session) return true;
                 self.remember_capture(img);
                 if (!also_save) return true;
                 self.end_output(dest);
@@ -2952,14 +3106,14 @@ pub const OverlaySession = struct {
             .dialog => {
                 const save = self.platform.image_save_dialog orelse return false;
                 const ok = save(ctx, "", img.pixels.ptr, img.width, img.height, img.width);
-                if (ok) self.remember_capture(img);
+                if (ok and self.is_active() and session == self.stream.session) self.remember_capture(img);
                 return ok;
             },
             .automatic => {},
         }
         const save = self.platform.image_save_file orelse return dest == .clipboard;
         const ok = save(ctx, "", format, img.pixels.ptr, img.width, img.height, img.width);
-        if (ok and dest == .automatic) self.remember_capture(img);
+        if (ok and dest == .automatic and self.is_active() and session == self.stream.session) self.remember_capture(img);
         return ok or dest == .clipboard;
     }
 
@@ -3003,7 +3157,7 @@ pub const OverlaySession = struct {
     }
 
     fn capture_region(self: *const OverlaySession) ?Rect {
-        if (self.pin_edit) return null;
+        if (self.pin_edit or self.browse != null) return null;
         const disp = &self.displays.displays[@intCast(self.active_display)];
         const sel = self.rotation.bounds(self.selection, .{ .right = disp.pixel_width, .bottom = disp.pixel_height });
         return if (usable_region(sel)) sel else null;
@@ -3554,7 +3708,12 @@ pub const OverlaySession = struct {
             self.phase == .resizing_select or self.sampling_color);
         const mag_layer = layer_get(self.platform.context, disp_idx, .magnifier);
         if (show_mag and self.dirty_magnifier) {
-            const preview = magnifier.place(self.cursor, full, s, self.intent == .picker, self.sampling_color);
+            var label: [64]u8 = undefined;
+            const history = if (self.browse) |b| blk: {
+                const locale = @import("../core/i18n.zig").Locale{ .language = self.cfg.active_language() };
+                break :blk std.fmt.bufPrint(&label, "{s}  {d}/{d}", .{ locale.tr(.screen_recall), b.position, self.screens.count(disp) }) catch "";
+            } else "";
+            const preview = magnifier.place(self.cursor, full, s, self.intent == .picker, self.sampling_color, history.len != 0);
             const mw = preview.width();
             const mh = preview.height();
             if (upload) |fn_up| {
@@ -3573,6 +3732,7 @@ pub const OverlaySession = struct {
                             s,
                             self.show_hex,
                             if (self.intent == .picker) .{ .copied = self.picker.feedback(self.platform), .lang = @intCast(@backingInt(self.cfg.active_language())) } else null,
+                            history,
                             self.platform,
                         );
                         fn_up(self.platform.context, mag_layer, .{ .left = 0, .top = 0, .right = mw, .bottom = mh }, self.magnifier_buf.ptr, mw, mh, mw);

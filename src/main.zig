@@ -145,6 +145,7 @@ pub export fn snip_core_config_snapshot(out: [*]u8, capacity: usize) callconv(.c
 pub export fn snip_core_reload_config() callconv(.c) void {
     const state = &(core_state orelse return);
     app.load_settings(state, true);
+    if (!state.cfg.keep_history) _ = state.session.recall(.settings);
 }
 
 pub export fn snip_core_mcp_enabled() callconv(.c) bool {

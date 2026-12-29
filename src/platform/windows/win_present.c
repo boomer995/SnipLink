@@ -271,6 +271,13 @@ bool win_scene_present(win_display_slot_t *slot) {
     Visual *root = s->layers[0];
     bool changed = false;
     if (!win_scene_attach(s, slot->overlay_hwnd)) return false;
+    /* A history switch replaces the entire root before the same commit
+     * that updates the selection, annotations and magnifier. */
+    const win_layer_t *bg = &slot->layers[SNIP_LAYER_BACKGROUND];
+    if (bg->dirty && bg->pixels) {
+        if (!upload(s, slot->reader, SNIP_LAYER_BACKGROUND, bg->width, bg->height, bg->pixels, NULL)) return false;
+        changed = true;
+    }
     /* Keep hidden visuals in the same z order, but drop their backing store. */
     Visual *prev = NULL;
     for (int k = 1; k < SNIP_LAYER_COUNT; k++) {

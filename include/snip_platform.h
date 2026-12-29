@@ -216,6 +216,9 @@ typedef struct {
     bool (*history)(void *context, int cmd, const uint32_t *pixels, int w, int h);
     void (*pin_close_all)(void *context);
     void (*quick_save)(bool window_only);
+    /* Show tightly packed BGRA until the next switch. NULL restores the
+       original frozen background. The host must not retain the pointer. */
+    bool (*capture_background)(void *context, int32_t display, const uint32_t *pixels, int32_t width, int32_t height);
 } snip_platform_t;
 
 #ifdef __cplusplus

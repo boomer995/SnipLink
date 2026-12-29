@@ -196,6 +196,7 @@ void win_overlay_stage(win_display_slot_t *slot);
 void win_overlay_prime(const RECT *bounds, int n, HWND *windows);
 void win_overlay_release(win_display_slot_t *slot);
 bool win_overlay_open(win_context_t *win);
+bool win_capture_background(void *ctx, int32_t display, const uint32_t *pixels, int32_t width, int32_t height);
 bool win_prepare_backbuffer(win_display_slot_t *slot);
 void win_overlay_close(win_context_t *win);
 void win_save_panel(void *ctx, bool opening);

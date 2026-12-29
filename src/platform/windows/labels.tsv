@@ -73,8 +73,8 @@ Capture options	截图选项	截圖選項	キャプチャオプション	캡처 
 Invalid arguments. Run sniplite --help.	参数有误，请运行 sniplite --help。	參數錯誤，請執行 sniplite --help。	引数が無効です。sniplite --help を実行してください。	잘못된 인수입니다. sniplite --help를 실행하세요.	Arguments incorrects. Exécutez sniplite --help.	Ungültige Argumente. Führen Sie sniplite --help aus.	Argumentos no válidos. Ejecuta sniplite --help.
 Command failed.	命令执行失败。	命令執行失敗。	コマンドの実行に失敗しました。	명령이 실패했습니다.	Échec de la commande.	Befehl fehlgeschlagen.	Error al ejecutar el comando.
 Save failed	保存失败	儲存失敗	保存できません	저장 실패	Échec	Fehlgeschlagen	Error al guardar
-Confirm next time I exit with Esc	下次按 Esc 退出时确认	下次按 Esc 結束時確認	次回 Esc で終了するときに確認する	다음에 Esc로 종료할 때 확인	Confirmer la prochaine fois avec Échap	Beim nächsten Beenden mit Esc nachfragen	Confirmar la próxima vez que salga con Esc
-Confirm exit with a right click	右键退出截图时确认	按右鍵結束截圖時確認	右クリックで終了するときに確認する	마우스 오른쪽 버튼으로 종료할 때 확인	Confirmer la sortie par clic droit	Beenden per Rechtsklick bestätigen	Confirmar al salir con el botón derecho
+Do not ask again on Esc	下次按 Esc 直接退出，不再询问	下次按 Esc 直接結束，不再詢問	次回から Esc で確認せずに終了	다음부터 Esc로 확인 없이 종료	Ne plus demander avec Échap	Bei Esc nicht mehr nachfragen	No volver a preguntar al pulsar Esc
+Do not ask again on right-click	下次右键直接退出，不再询问	下次按右鍵直接結束，不再詢問	次回から右クリックで確認せずに終了	다음부터 오른쪽 클릭으로 확인 없이 종료	Ne plus demander avec le clic droit	Bei Rechtsklick nicht mehr nachfragen	No volver a preguntar con el clic derecho
 Leave	退出	結束	終了	종료	Quitter	Verlassen	Salir
 Keep capturing	继续截图	繼續截圖	撮影を続ける	캡처 계속	Continuer la capture	Aufnahme fortsetzen	Seguir capturando
 Discard changes and leave the editor?	退出编辑并放弃本次修改？	退出編輯並捨棄這次修改？	今回の変更を破棄して編集を終了しますか？	변경 사항을 버리고 편집을 종료할까요?	Abandonner les modifications et quitter la retouche ?	Änderungen verwerfen und den Editor schließen?	¿Descartar los cambios y salir del editor?

@@ -46,6 +46,270 @@ fn drag(s: *Session, x: i32, y: i32, dx: i32, dy: i32, mods: u32) void {
     pointer(s, .up, x + dx, y + dy, mods);
 }
 
+// Overwrite the same padded display buffer on every capture. A pixel identifies
+// both the frame and its original coordinates, including outside the first crop.
+const ScreenHost = struct {
+    const stride = 132;
+    const older = types.KeyEvent{ .virtual_key = 188, .is_down = true };
+    const newer = types.KeyEvent{ .virtual_key = 190, .is_down = true };
+    const enter = types.KeyEvent{ .virtual_key = 13, .key = .enter, .is_down = true };
+    const first = types.Rect{ .left = 4, .top = 8, .right = 46, .bottom = 33 };
+    const second = types.Rect{ .left = 55, .top = 49, .right = 116, .bottom = 91 };
+
+    cfg: config.Config = .{},
+    backend: types.Platform = .{},
+    pixels: [stride * 96]u32 = undefined,
+    width: i32 = 128,
+    frame: u32 = 0xff000000,
+    shown: u32 = 0,
+    fail_switch: bool = false,
+    fail_copy: bool = false,
+    copied: types.Size = .{},
+    top_left: u32 = 0,
+    bottom_right: u32 = 0,
+    center: u32 = 0,
+
+    fn session(self: *ScreenHost) Session {
+        self.backend = .{ .context = self, .capture_begin = begin, .capture_background = background, .clipboard_write_image = copy, .text_measure = measure };
+        return Session.init(std.testing.allocator, &self.backend, &self.cfg);
+    }
+
+    fn begin(ctx: ?*anyopaque, out: *types.DisplayList) callconv(.c) bool {
+        const self: *ScreenHost = @ptrCast(@alignCast(ctx.?));
+        self.frame += 0x10000;
+        self.shown = self.frame;
+        for (&self.pixels, 0..) |*p, i| p.* = self.frame + @as(u32, @intCast(i));
+        out.count = 1;
+        out.displays[0] = .{
+            .bounds = .{ .right = self.width, .bottom = 96 },
+            .pixel_width = self.width,
+            .pixel_height = 96,
+            .stride_pixels = stride,
+            .pixels_bgra = &self.pixels,
+        };
+        return true;
+    }
+
+    fn background(ctx: ?*anyopaque, display: i32, pixels: ?[*]const u32, w: i32, h: i32) callconv(.c) bool {
+        const self: *ScreenHost = @ptrCast(@alignCast(ctx.?));
+        if (self.fail_switch or display != 0 or w != self.width or h != 96) return false;
+        self.shown = if (pixels) |p| p[0] else self.frame;
+        return true;
+    }
+
+    fn copy(ctx: ?*anyopaque, pixels: [*]const u32, w: i32, h: i32, pitch: i32) callconv(.c) bool {
+        const self: *ScreenHost = @ptrCast(@alignCast(ctx.?));
+        if (self.fail_copy) return false;
+        self.copied = .{ .width = w, .height = h };
+        self.top_left = pixels[0];
+        self.bottom_right = pixels[@intCast((h - 1) * pitch + w - 1)];
+        self.center = pixels[@intCast(@divTrunc(h, 2) * pitch + @divTrunc(w, 2))];
+        return true;
+    }
+
+    fn check(self: *ScreenHost, s: *Session, key: types.KeyEvent, frame: u32, r: types.Rect) !void {
+        self.copied = .{};
+        s.on_key(&key);
+        try expect(!s.is_active());
+        try equal(r.width(), self.copied.width);
+        try equal(r.height(), self.copied.height);
+        try equal(frame + @as(u32, @intCast(r.top * stride + r.left)), self.top_left);
+        try equal(frame + @as(u32, @intCast((r.bottom - 1) * stride + r.right - 1)), self.bottom_right);
+    }
+
+    fn select(s: *Session, r: types.Rect) void {
+        drag(s, r.left, r.top, r.width() - 1, r.height() - 1, 0);
+    }
+
+    fn capture(self: *ScreenHost, s: *Session, r: types.Rect) !u32 {
+        try expect(s.begin(.edit));
+        select(s, r);
+        try self.check(s, enter, self.frame, r);
+        return self.frame;
+    }
+};
+
+test "screen history restores the region, supports direct copy and can crop beyond the old selection" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    const a = try host.capture(&s, ScreenHost.first);
+    const b = try host.capture(&s, ScreenHost.second);
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try equal(b, host.shown);
+    try equal(ScreenHost.second, s.selection);
+    s.on_key(&ScreenHost.older);
+    try equal(a, host.shown);
+    pointer(&s, .move, 121, 93, 0);
+    s.on_snap_result(0, &.{ScreenHost.second}, 1);
+    try expect(s.phase == .choosing);
+    try equal(ScreenHost.first, s.selection);
+    s.on_key(&ScreenHost.newer);
+    try equal(b, host.shown);
+    s.on_key(&ScreenHost.newer);
+    try equal(host.frame, host.shown);
+    ScreenHost.select(&s, ScreenHost.first);
+    try host.check(&s, ScreenHost.enter, host.frame, ScreenHost.first);
+
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    s.on_key(&ScreenHost.older);
+    const mods = if (@import("builtin").os.tag == .macos) types.MOD_SUPER else types.MOD_CTRL;
+    try host.check(&s, .{ .key = .c, .virtual_key = 'C', .is_down = true, .modifiers = mods }, b, ScreenHost.second);
+    try expect(s.begin(.edit));
+    // Copying from history must not prepend a duplicate and shift the index.
+    s.on_key(&ScreenHost.older);
+    s.on_key(&ScreenHost.older);
+    try equal(b, host.shown);
+    ScreenHost.select(&s, ScreenHost.first);
+    try host.check(&s, ScreenHost.enter, b, ScreenHost.first);
+}
+
+test "returning from a previous screen preserves the current selection, annotations and undo" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    const prior = try host.capture(&s, ScreenHost.first);
+    try expect(s.begin(.edit));
+    ScreenHost.select(&s, ScreenHost.second);
+    s.trigger_toolbar_button(.tool_arrow);
+    drag(&s, 65, 70, 40, 0, 0);
+    s.on_key(&ScreenHost.older);
+    try equal(prior, host.shown);
+    try equal(@as(usize, 0), s.annotations.items.items.len);
+    s.on_key(&ScreenHost.newer);
+    try equal(host.frame, host.shown);
+    try equal(ScreenHost.second, s.selection);
+    try expect(s.phase == .editing and s.annotations.can_undo());
+    try equal(Tool.arrow, s.annotations.items.items[0].tool);
+    s.on_key(&ScreenHost.older);
+    _ = s.recall(.clear);
+    try expect(!s.is_active());
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    s.cancel();
+}
+
+test "a save dialog that opens another session cannot cache the unfinished screen" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    const dialog = struct {
+        var current: *Session = undefined;
+        fn save(_: ?*anyopaque, _: [*:0]const u8, _: [*]const u32, _: i32, _: i32, _: i32) callconv(.c) bool {
+            current.cancel();
+            if (!current.begin(.edit)) return false;
+            ScreenHost.select(current, ScreenHost.second);
+            return true;
+        }
+    };
+    dialog.current = &s;
+    host.backend.image_save_dialog = dialog.save;
+    try expect(s.begin(.edit));
+    ScreenHost.select(&s, ScreenHost.first);
+    s.finish_save();
+    try expect(s.is_active());
+    try equal(ScreenHost.second, s.selection);
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    try expect(s.phase == .editing);
+    s.cancel();
+}
+
+test "direct copy preserves old marks, dragging over the same pixels starts clean" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    try expect(s.begin(.edit));
+    const frame = host.frame;
+    ScreenHost.select(&s, ScreenHost.second);
+    s.trigger_toolbar_button(.tool_line);
+    drag(&s, 65, 70, 40, 0, 0);
+    try host.check(&s, ScreenHost.enter, frame, ScreenHost.second);
+    const marked = host.center;
+    const original = host.pixels[70 * ScreenHost.stride + 85];
+    try expect(marked != original);
+
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try host.check(&s, ScreenHost.enter, frame, ScreenHost.second);
+    try equal(marked, host.center);
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    ScreenHost.select(&s, ScreenHost.second);
+    try host.check(&s, ScreenHost.enter, frame, ScreenHost.second);
+    try equal(original, host.center);
+}
+
+test "cancelled and failed captures never become history, and a failed switch leaves the frame intact" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    const a = try host.capture(&s, ScreenHost.first);
+    try expect(s.begin(.edit));
+    ScreenHost.select(&s, ScreenHost.second);
+    host.fail_copy = true;
+    s.on_key(&ScreenHost.enter);
+    try expect(s.is_active());
+    s.cancel();
+    host.fail_copy = false;
+    host.width = 124;
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    s.cancel();
+    host.width = 128;
+    try expect(s.begin(.edit));
+    host.fail_switch = true;
+    s.on_key(&ScreenHost.older);
+    try expect(s.selection.is_empty());
+    host.fail_switch = false;
+    s.on_key(&ScreenHost.older);
+    try equal(a, host.shown);
+    host.fail_switch = true;
+    s.on_key(&ScreenHost.newer);
+    try host.check(&s, ScreenHost.enter, a, ScreenHost.first);
+}
+
+test "screen history respects editing, modifiers, clearing and disabling history" {
+    var host = ScreenHost{};
+    var s = host.session();
+    defer s.deinit();
+    _ = try host.capture(&s, ScreenHost.first);
+    try expect(s.begin_pin_edit(ScreenHost.second));
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    s.cancel();
+    try expect(s.begin(.edit));
+    s.on_key(&.{ .virtual_key = 188, .modifiers = types.MOD_SHIFT, .is_down = true });
+    try equal(host.frame, host.shown);
+    ScreenHost.select(&s, ScreenHost.second);
+    s.trigger_toolbar_button(.tool_text);
+    drag(&s, 75, 69, 0, 0, 0);
+    s.on_text_input("hello");
+    s.on_key(&ScreenHost.older);
+    try expect(s.text_caret(0) != null);
+    try equal(host.frame, host.shown);
+    s.cancel();
+    _ = s.recall(.clear);
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    s.cancel();
+    _ = try host.capture(&s, ScreenHost.first);
+    host.cfg.keep_history = false;
+    _ = s.recall(.settings);
+    _ = try host.capture(&s, ScreenHost.second);
+    host.cfg.keep_history = true;
+    _ = s.recall(.settings);
+    try expect(s.begin(.edit));
+    s.on_key(&ScreenHost.older);
+    try equal(host.frame, host.shown);
+    s.cancel();
+}
+
 test "drag an older line with another tool, undo once, then draw across the same line" {
     var cfg = config.Config{};
     var s = editor(&cfg, .line);

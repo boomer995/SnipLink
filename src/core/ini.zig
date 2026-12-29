@@ -11,6 +11,7 @@ const tools = @import("../editor/tools.zig");
 const Config = config.Config;
 const Text = []const u8;
 const eq = std.ascii.eqlIgnoreCase;
+const host_windows = @import("builtin").os.tag == .windows;
 const bom = "\xef\xbb\xbf";
 
 const languages = [_]Text{ "auto", "en", "zh-CN", "zh-TW", "ja", "ko", "fr", "de", "es" };
@@ -101,6 +102,7 @@ const Key = enum(u8) {
     tool_text_outline,
     tool_text_outline_color,
     sniplink_hotkeys,
+    sniplink_esc_migrated,
 };
 const flags = [_]struct { Key, Text }{
     .{ .tray, "show_tray_icon" },                     .{ .autostart, "autostart" },                      .{ .auto_update, "auto_update" },
@@ -230,7 +232,7 @@ fn available(id: usize) bool {
 }
 
 fn apply(cfg: *Config, id: u8, value: Text, preview: bool) void {
-    if (!available(id) or id == marker_id) return;
+    if (!available(id) or id == marker_id or id == esc_marker) return;
     if (id >= swatch or id == @backingInt(Key.tool_text_outline_color)) {
         const rgb = if (value.len == 7 and value[0] == '#') value[1..] else value;
         if ((!preview and rgb.len != 6) or rgb.len > 6) return;
@@ -359,7 +361,7 @@ fn digit(b: bool) Text {
 }
 
 fn render(cfg: *const Config, id: usize, buf: *[32]u8) ?Text {
-    if (!available(id) or id == marker_id) return null;
+    if (!available(id) or id == marker_id or id == esc_marker) return null;
     if (id >= swatch or id == @backingInt(Key.tool_text_outline_color)) {
         const color = if (id >= swatch) cfg.palette[id - swatch] else cfg.text_outline_color;
         buf[0..6].* = @import("../graphics/pixel.zig").hex_rgb(color);
@@ -489,6 +491,7 @@ const Entry = struct {
 // source order. Applying in key order makes dependent settings independent
 // of whether the corresponding line appeared first or last in the file.
 const marker_id = @backingInt(Key.sniplink_hotkeys);
+const esc_marker = @backingInt(Key.sniplink_esc_migrated);
 const shortcut_version = 2;
 const default_changes = [_]struct { slot: config.HotkeySlot, fallback: Text }{
     .{ .slot = .capture, .fallback = "F1" },
@@ -501,9 +504,10 @@ const Entries = struct {
     values: [count]?Text = @splat(null),
     order: [count]u8 = undefined,
     repair: [config.HOTKEY_COUNT]bool = @splat(false),
+    repair_esc: bool = false,
     len: usize = 0,
 
-    fn load(self: *Entries, cfg: *Config, section: Text, preview: bool) void {
+    fn load(self: *Entries, comptime windows: bool, cfg: *Config, section: Text, preview: bool) void {
         var quick: ?Text = null;
         var lines = Lines{ .text = section };
         while (lines.next()) |line| {
@@ -521,6 +525,12 @@ const Entries = struct {
         }
         for (self.values, 0..) |value, i| {
             if (value) |v| apply(cfg, @intCast(i), v, preview);
+        }
+        // Older Windows builds wrote Esc-only even for untouched settings.
+        // Keep both custom right-click modes, and any choice after migration.
+        if (windows and self.values[esc_marker] == null and self.values[@backingInt(Key.exit_ask)] != null and cfg.exit_ask == .esc_only) {
+            cfg.exit_ask = .never;
+            self.repair_esc = true;
         }
         // 2.0 saved F1/F4 even when untouched. With marker 1 these are
         // explicit choices, but Shift+C was still the 2.0.1 OCR default.
@@ -567,6 +577,8 @@ const Entries = struct {
 
     // Persist repairs on the next normal save without overwriting unrelated disk edits.
     fn replacement(self: *const Entries, cfg: *const Config, old: *const Config, disk: *const Config, id: usize, tmp: *[32]u8) ?Text {
+        if (id == @backingInt(Key.exit_ask) and self.repair_esc)
+            return render(if (cfg.exit_ask == old.exit_ask) disk else cfg, id, tmp);
         if (id == marker_id and self.values[id] != null and self.version < shortcut_version)
             return std.fmt.comptimePrint("{d}", .{shortcut_version});
         if (id >= hk and id < bind and self.repair[id - hk] and
@@ -594,10 +606,14 @@ pub fn valid(text: Text) bool {
 }
 
 pub fn parse(cfg: *Config, original: Text) void {
+    parse_for(host_windows, cfg, original);
+}
+
+fn parse_for(comptime windows: bool, cfg: *Config, original: Text) void {
     const body = without_bom(original);
     const section = Section.find(body);
     var entries = Entries{};
-    entries.load(cfg, body[section.start..section.end], section.kind != .sniplite);
+    entries.load(windows, cfg, body[section.start..section.end], section.kind != .sniplite);
 }
 
 const Output = struct {
@@ -632,12 +648,16 @@ fn changed(cfg: *const Config, old: *const Config, id: usize, buf: *[32]u8) ?Tex
 }
 
 pub fn merge(cfg: *const Config, baseline: ?*const Config, original: Text, buf: []u8) !Text {
+    return merge_for(host_windows, cfg, baseline, original, buf);
+}
+
+fn merge_for(comptime windows: bool, cfg: *const Config, baseline: ?*const Config, original: Text, buf: []u8) !Text {
     const text = without_bom(original);
     const prefix = original.len - text.len;
     const s = try checked(text);
     const eol = if (std.mem.indexOfAny(u8, text, "\r\n")) |p|
         text[p..][0..if (std.mem.startsWith(u8, text[p..], "\r\n")) @as(usize, 2) else 1]
-    else if (@import("builtin").os.tag == .windows) "\r\n" else "\n";
+    else if (windows) "\r\n" else "\n";
     var out = Output{ .buf = buf };
     try out.add(original[0..prefix]);
     var tmp: [32]u8 = undefined;
@@ -646,7 +666,8 @@ pub fn merge(cfg: *const Config, baseline: ?*const Config, original: Text, buf: 
     const old = baseline orelse &disk;
     if (s.kind == .sniplite or (s.kind == .preview and baseline != null)) {
         inline for (comptime std.meta.fieldNames(Config)) |name| @field(disk, name) = @field(Config{}, name);
-        entries.load(&disk, text[s.start..s.end], s.kind == .preview);
+        disk.exit_ask = config.ExitAskMode.default_for(windows);
+        entries.load(windows, &disk, text[s.start..s.end], s.kind == .preview);
     }
     if (s.kind == .sniplite) {
         var start = s.preamble;
@@ -691,6 +712,15 @@ pub fn merge(cfg: *const Config, baseline: ?*const Config, original: Text, buf: 
         try out.setting(value, false);
         try out.add(eol);
     }
+    // Also mark a direct preference edit before the first migration save,
+    // including a change from both gestures to Esc-only.
+    if (windows and (s.kind != .sniplite or
+        (entries.values[esc_marker] == null and (entries.repair_esc or cfg.exit_ask != old.exit_ask))))
+    {
+        try out.newline(eol);
+        try out.add("sniplink_esc_migrated=1");
+        try out.add(eol);
+    }
     // Add the marker only on creation, migration or a shortcut edit. An
     // existing marker is upgraded in place by replacement(), even if quoted.
     if (s.kind != .sniplite or entries.values[marker_id] == null) for (default_changes) |change| {
@@ -708,4 +738,62 @@ pub fn merge(cfg: *const Config, baseline: ?*const Config, original: Text, buf: 
 
 pub fn format(cfg: *const Config, buf: []u8) !Text {
     return merge(cfg, null, "", buf);
+}
+
+test "Windows Esc default migrates once and an explicit confirmation survives restart" {
+    const expect = std.testing.expect;
+    const equal = std.testing.expectEqualStrings;
+    const rest = "exit_ask_right=0\r\nextra=keep\r\nrecord_hotkey=Ctrl+Shift+R\r\nsniplink_hotkeys=2\r\n";
+    const legacy = "[sniplite]\r\nexit_ask=\"1\"\r\n" ++ rest ++ "[other]\r\n";
+    const defaults = Config{ .exit_ask = config.ExitAskMode.default_for(true) };
+    try expect(defaults.exit_ask == .never);
+    var buf: [8192]u8 = undefined;
+    var second: [8192]u8 = undefined;
+    var cfg = defaults;
+    parse_for(true, &cfg, legacy);
+    try expect(cfg.exit_ask == .never);
+    const migrated = try merge_for(true, &cfg, &cfg, legacy, &buf);
+    try equal("[sniplite]\r\nexit_ask=\"0\"\r\n" ++ rest ++ "sniplink_esc_migrated=1\r\n[other]\r\n", migrated);
+    try equal(migrated, try merge_for(true, &cfg, &cfg, migrated, &second));
+
+    // The first save may itself be an explicit change in Preferences.
+    for ([_]Text{ "", legacy, migrated, "[sniplite]\nexit_ask=1\nexit_ask_right=1\n" }) |original| {
+        cfg = defaults;
+        parse_for(true, &cfg, original);
+        const baseline = cfg;
+        cfg.exit_ask = .esc_only;
+        const saved = try merge_for(true, &cfg, &baseline, original, &second);
+        cfg = defaults;
+        parse_for(true, &cfg, saved);
+        try expect(cfg.exit_ask == .esc_only);
+    }
+
+    var mac = Config{ .exit_ask = config.ExitAskMode.default_for(false) };
+    try expect(mac.exit_ask == .esc_only);
+    parse_for(false, &mac, legacy);
+    try expect(mac.exit_ask == .esc_only);
+    try equal(legacy, try merge_for(false, &mac, &mac, legacy, &second));
+}
+
+test "Windows Esc migration preserves right-click preferences" {
+    const expect = std.testing.expect;
+    const defaults = Config{ .exit_ask = .never };
+    inline for (.{ .{ "0", config.ExitAskMode.right_only }, .{ "1", config.ExitAskMode.both } }) |case| {
+        const original = "[sniplite]\nrecord_hotkey=Ctrl+Shift+R\nexit_ask_right=1\nexit_ask=" ++ case[0] ++ "\n";
+        var cfg = defaults;
+        parse_for(true, &cfg, original);
+        try expect(cfg.exit_ask == case[1]);
+        var buf: [8192]u8 = undefined;
+        try std.testing.expectEqualStrings(original, try merge_for(true, &cfg, &cfg, original, &buf));
+    }
+    const original = "[sniplite]\nexit_ask=1\n";
+    var cfg = defaults;
+    parse_for(true, &cfg, original);
+    const baseline = cfg;
+    cfg.exit_ask = .right_only;
+    var buf: [8192]u8 = undefined;
+    const saved = try merge_for(true, &cfg, &baseline, original, &buf);
+    cfg = defaults;
+    parse_for(true, &cfg, saved);
+    try expect(cfg.exit_ask == .right_only);
 }

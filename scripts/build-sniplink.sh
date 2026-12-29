@@ -84,7 +84,19 @@ printf '%s\n' '"NSLocalNetworkUsageDescription" = "與已配對的裝置共享�
 
 # Preserve the recorder's microphone entitlement. Sign the nested executable
 # first so the final bundle seal covers the exact helper being distributed.
-codesign --force --options runtime --sign - --identifier local.sniplink.desktop.sync "$app/Contents/MacOS/sniplink-sync"
+# A rebuild at a new Git revision changes Go's build metadata and the ad-hoc
+# signature. A UI-only release may retain the previous signed helper, preserving
+# its login Keychain identity. Require matching sources and the released hash.
+if [[ -n "${SNIPLINK_MAC_SYNC_210:-}" ]]; then
+    [[ "$(git rev-parse 'v2.1.0^{commit}')" == 8cc261d08248c76df6ad5342489fba61c259872a ]]
+    git diff --quiet v2.1.0 -- link
+    [[ -z "$(git ls-files --others --exclude-standard -- link)" ]]
+    [[ "$(shasum -a 256 "$SNIPLINK_MAC_SYNC_210" | awk '{print $1}')" == 8d6e914600e3572b1de7cfe56849c1e2bb03d04994079a500f30028ec5ad035e ]]
+    codesign --verify --strict "$SNIPLINK_MAC_SYNC_210"
+    cp "$SNIPLINK_MAC_SYNC_210" "$app/Contents/MacOS/sniplink-sync"
+else
+    codesign --force --options runtime --sign - --identifier local.sniplink.desktop.sync "$app/Contents/MacOS/sniplink-sync"
+fi
 codesign --force --options runtime --sign - --identifier local.sniplink.desktop --entitlements "$stage/audio.plist" "$app"
 codesign --verify --strict --deep "$app"
 codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -Fq '<key>com.apple.security.device.audio-input</key>'

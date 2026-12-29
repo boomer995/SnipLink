@@ -5,6 +5,7 @@
  */
 
 #import "macos_platform.h"
+#import <Carbon/Carbon.h>
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -339,7 +340,7 @@ static NSPoint leave_point;
         snip_rect_t caret;
         /* Select All also belongs to the numeric editors, which do not
          * expose a composition caret. */
-        if (key == 'A' || ((key == 13 || key == 'C' || key == 'X' || key == 'V') &&
+        if (key == 'A' || key == 'C' || ((key == 13 || key == 'X' || key == 'V') &&
                           snip_core_text_caret(_displayIndex, &caret))) {
             [self keyDown:event];
             return YES;
@@ -354,6 +355,9 @@ static NSPoint leave_point;
     snip_key_code_t code = translate_keycode(event.keyCode);
     if (event.isARepeat && (code == SNIP_KEY_ESCAPE || code == SNIP_KEY_ENTER)) return;
     uint32_t key = macos_pref_key(event.keyCode);
+    // Only the overlay consumes punctuation. Preserve IME and global shortcuts.
+    if (event.keyCode == kVK_ANSI_Comma) key = 188;
+    if (event.keyCode == kVK_ANSI_Period) key = 190;
 
     /* Don't start composition for a tool shortcut or a size field. Once
      * composing, navigation and Enter belong to the input method. */
@@ -854,6 +858,18 @@ void macos_layer_bind_texture(void *ctx, snip_layer_handle_t handle, void *tex, 
         layer.contents = (__bridge id)(CGImageRef)tex;
         [CATransaction commit];
     }
+}
+
+bool macos_capture_background(void *ctx, int32_t display, const uint32_t *pixels, int32_t width, int32_t height) {
+    macos_context_t *mac = ctx;
+    if (display < 0 || display >= mac->display_count) return false;
+    macos_display_slot_t *slot = &mac->slots[display];
+    if (!slot->layers[SNIP_LAYER_BACKGROUND] || width != slot->pixel_width || height != slot->pixel_height) return false;
+    CGImageRef image = pixels ? macos_create_cgimage_from_bgra(pixels, width, height, width) : slot->captured_image;
+    if (!image) return false;
+    macos_layer_bind_texture(ctx, encode_layer_handle(display, SNIP_LAYER_BACKGROUND), (void *)image, width, height);
+    if (pixels) CGImageRelease(image);
+    return true;
 }
 
 /* Assign a solid premultiplied BGRA color to a CALayer (zero texture upload). */

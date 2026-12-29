@@ -143,6 +143,7 @@ bool macos_hdr_output(void *ctx, const uint8_t *png, size_t length, int32_t mode
 bool macos_choose_color(void *ctx, uint32_t *rgb);
 void macos_list_fonts(void (*add)(void *, const char *), void *user);
 snip_layer_handle_t macos_layer_get(void *ctx, int32_t display_index, snip_layer_kind_t kind);
+bool macos_capture_background(void *ctx, int32_t display, const uint32_t *pixels, int32_t width, int32_t height);
 void macos_layer_bind_texture(void *ctx, snip_layer_handle_t layer, void *tex, int32_t w, int32_t h);
 void macos_layer_set_solid(void *ctx, snip_layer_handle_t layer, uint32_t premul_bgra);
 void macos_layer_upload_dirty(void *ctx,

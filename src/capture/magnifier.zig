@@ -10,10 +10,10 @@ const Rect = types.Rect;
 const px = @import("../ui/metrics.zig").px;
 const box = @import("../ui/layout.zig").box;
 
-pub fn place(cursor: types.Point, bounds: Rect, scale: f32, picker: bool, sampling: bool) Rect {
+pub fn place(cursor: types.Point, bounds: Rect, scale: f32, picker: bool, sampling: bool, history: bool) Rect {
     const cell = @max(px(if (picker) 6 else 5, scale), 3);
     const w = 25 * cell + 2;
-    const h = 19 * cell + 2 + px(if (picker) 64 else 46, scale);
+    const h = 19 * cell + 2 + px(if (picker or history) 64 else 46, scale);
     // The sampler points down and left. Keep its handle clear at either edge.
     const gap = px(if (picker or sampling) 32 else 18, scale);
     const x = if (cursor.x + gap + w <= bounds.right) cursor.x + gap else @max(0, cursor.x - gap - w);
@@ -46,6 +46,7 @@ pub fn render_magnifier(
     scale: f32,
     show_hex: bool,
     picker: ?PickerInfo,
+    history: []const u8,
     platform: ?*const types.Platform,
 ) void {
     if (box_w <= 0 or box_h <= 0) return;
@@ -56,7 +57,7 @@ pub fn render_magnifier(
     const full_rect = Rect{ .left = 0, .top = 0, .right = box_w, .bottom = box_h };
     const surf = draw.Surface{ .pixels = pixels_buf.ptr, .stride = box_w, .clip = full_rect };
 
-    const footer_h: i32 = @intFromFloat(@round((if (picker != null) @as(f32, 64) else 46) * scale));
+    const footer_h: i32 = @intFromFloat(@round((if (picker != null or history.len > 0) @as(f32, 64) else 46) * scale));
     const grid_h = @max(box_h - footer_h - 2, 19);
     const cells_x: i32 = 25;
     const cells_y: i32 = 19;
@@ -138,6 +139,8 @@ pub fn render_magnifier(
         else
             l.tr(.click_to_copy_esc_to);
         text_draw.render_native_text(&surf, platform, pad_x, grid_h + px(40, scale), 11.0 * scale, false, hint, 0xDDDDDD, 255, false);
+    } else if (history.len != 0) {
+        text_draw.render_native_text(&surf, platform, pad_x, grid_h + px(40, scale), 11.0 * scale, true, history, 0x87C8FF, 255, false);
     }
 
     draw.draw_frame(&surf, full_rect, 1, 0x101010, 255);

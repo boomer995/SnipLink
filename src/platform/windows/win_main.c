@@ -921,6 +921,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmdline, int show) 
     plat.capture_begin = capture_begin;
     plat.capture_map_cpu = win_capture_map_cpu;
     plat.capture_read = win_capture_read;
+    plat.capture_background = win_capture_background;
     plat.capture_end = capture_end;
     plat.snap_query_async = win_snap_query_async;
     plat.layer_get = win_layer_get;

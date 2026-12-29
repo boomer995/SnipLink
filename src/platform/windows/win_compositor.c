@@ -160,7 +160,9 @@ static void collect_damage(damage_t *damage, win_layer_t *layer) {
 
 /* Restore captured pixels, then composite visible layers in z-order inside one strip. */
 static void composite_rect(win_display_slot_t *slot, snip_rect_t dirty, uint32_t *output, size_t pitch) {
-    size_t stride = (size_t)slot->screen_stride;
+    const win_layer_t *bg = &slot->layers[SNIP_LAYER_BACKGROUND];
+    const uint32_t *screen = bg->pixels ? bg->pixels : slot->screen_pixels;
+    size_t stride = (size_t)(bg->pixels ? bg->width : slot->screen_stride);
     size_t width = (size_t)(dirty.right - dirty.left);
     /* The four disjoint dim masks surround the selection. Any one can cover
      * the entire strip, so read and darken it in one pass in that case. */
@@ -177,7 +179,7 @@ static void composite_rect(win_display_slot_t *slot, snip_rect_t dirty, uint32_t
         }
     }
     size_t rows = (size_t)(dirty.bottom - dirty.top);
-    const uint32_t *base = slot->screen_pixels + (size_t)dirty.top * stride + dirty.left;
+    const uint32_t *base = screen + (size_t)dirty.top * stride + dirty.left;
     size_t span = width;
     if (width == stride && width == pitch) { span *= rows; rows = 1; }
     for (size_t i = 0; i < rows; i++) {
@@ -407,7 +409,7 @@ static HWND dialog_owner(win_context_t *win) {
 
 typedef struct {
     snip_exit_source_t source;
-    bool editing, keep;
+    bool editing, dont_ask_again;
     BOOL dark;
     HFONT font;
 } leave_prompt_t;
@@ -437,8 +439,8 @@ static INT_PTR CALLBACK leave_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ShowWindow(GetDlgItem(hwnd, IDC_LEAVE_ASK), SW_HIDE);
         } else {
             SetDlgItemTextW(hwnd, IDC_LEAVE_ASK, win_label(buf, p->source == SNIP_EXIT_RIGHT ?
-                            WL_CONFIRM_EXIT_WITH_A_RIGHT_CLICK : WL_CONFIRM_NEXT_TIME_I_EXIT_WITH_ESC));
-            CheckDlgButton(hwnd, IDC_LEAVE_ASK, BST_CHECKED);
+                            WL_DO_NOT_ASK_AGAIN_ON_RIGHT_CLICK : WL_DO_NOT_ASK_AGAIN_ON_ESC));
+            CheckDlgButton(hwnd, IDC_LEAVE_ASK, BST_UNCHECKED);
         }
         SendMessageW(hwnd, DM_SETDEFID, IDCANCEL, 0);
         SetFocus(GetDlgItem(hwnd, IDCANCEL));
@@ -470,7 +472,8 @@ static INT_PTR CALLBACK leave_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return (INT_PTR)GetStockObject(DC_BRUSH);
     }
     if (msg == WM_COMMAND && p && (LOWORD(wp) == IDOK || LOWORD(wp) == IDCANCEL)) {
-        if (p->source != SNIP_EXIT_CLOSE) p->keep = IsDlgButtonChecked(hwnd, IDC_LEAVE_ASK) == BST_CHECKED;
+        if (LOWORD(wp) == IDOK && p->source != SNIP_EXIT_CLOSE)
+            p->dont_ask_again = IsDlgButtonChecked(hwnd, IDC_LEAVE_ASK) == BST_CHECKED;
         if (lp && GetCursorPos(&leave_point) && WindowFromPoint(leave_point) == (HWND)lp) leave_time = GetTickCount();
         EndDialog(hwnd, LOWORD(wp));
         return TRUE;
@@ -480,17 +483,18 @@ static INT_PTR CALLBACK leave_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 bool win_confirm_exit(void *ctx, snip_exit_source_t source, bool editing) {
     if (dialog_open) return false;
-    leave_prompt_t prompt = {source, editing, true, snip_core_is_dark_theme(), NULL};
+    leave_prompt_t prompt = {source, editing, false, snip_core_is_dark_theme(), NULL};
     dialog_open = true;
     INT_PTR result = DialogBoxParamW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(IDD_LEAVE),
                                      dialog_owner(ctx), leave_proc, (LPARAM)&prompt);
     if (prompt.font) DeleteObject(prompt.font);
     dialog_open = false;
-    if (!prompt.keep && !snip_core_disable_exit_ask(source)) {
+    if (result != IDOK) return false;
+    if (prompt.dont_ask_again && !snip_core_disable_exit_ask(source)) {
         win_label_t text;
         win_notice(win_label(text, WL_SAVE_FAILED), 2200);
     }
-    return result == IDOK;
+    return true;
 }
 
 /* The core stores 0xRRGGBB; CHOOSECOLOR uses a Windows COLORREF (0xBBGGRR). */
@@ -1169,6 +1173,23 @@ void win_layer_upload_dirty(void *ctx,
         memcpy(dst, src, bytes);
     }
     layer->dirty_rect = empty_rect(layer->dirty_rect) ? r : union_rect(layer->dirty_rect, r);
+}
+
+/* Only browsing allocates this layer. Preserve the original capture and its
+ * native pitch so a later restore always uses the same frozen desktop. */
+bool win_capture_background(void *ctx, int32_t display, const uint32_t *pixels, int32_t width, int32_t height) {
+    win_context_t *win = ctx;
+    if (!win || display < 0 || display >= win->display_count || width <= 0 || height <= 0) return false;
+    win_display_slot_t *slot = &win->slots[display];
+    if (!slot->overlay_hwnd || slot->editor_dib || slot->read_failed || !slot->screen_pixels ||
+        slot->pixel_width != width || slot->pixel_height != height || slot->screen_stride < width) return false;
+    win_layer_t *bg = &slot->layers[SNIP_LAYER_BACKGROUND];
+    if (!pixels && !bg->pixels) return true;
+    win_layer_upload_dirty(ctx, encode_handle(display, SNIP_LAYER_BACKGROUND), (snip_rect_t){0, 0, width, height},
+                           pixels ? pixels : slot->screen_pixels, width, height, pixels ? width : slot->screen_stride);
+    if (!bg->pixels || bg->width != width || bg->height != height) return false;
+    bg->dirty = true;
+    return true;
 }
 
 /* Update a retained layer's screen box, opacity, and visibility. */

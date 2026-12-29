@@ -22,6 +22,7 @@ Mac 应用使用临时签名，未经 Apple 公证。Windows 程序未做发布�
 | 默认操作 | Mac | Windows |
 | --- | --- | --- |
 | 框选截图 | Option+W | Alt+W |
+| 回看更早 / 更新的屏幕 | 逗号 / 句号 | 逗号 / 句号 |
 | 选区内画箭头 | ⌘4 | Ctrl+4 |
 | 选区内画直线 | ⌘3 | Ctrl+3 |
 | 框选识字 | Option+C | Alt+C |
@@ -29,6 +30,20 @@ Mac 应用使用临时签名，未经 Apple 公证。Windows 程序未做发布�
 | 贴图 | F3 | F3 |
 
 「首选项 → 快捷键」可修改或禁用上述绑定。2.0.2 将旧版默认识字键 Shift+C 改为 Option+C 或 Alt+C，避免拦截大写 C。首次从 2.0 升级会同时迁移默认的 F1 和 F4。已迁移后改回的 F1、F4 及其他自定义或禁用设置会保留。若新组合在 SnipLink 内已被占用，截图和识字分别尝试 F1 和 F4。备用键也被占用时该项留空。历史快捷键发生冲突时直接留空，仍可用菜单打开。请留意与原版 SnipLite 或其他应用的全局快捷键冲突。
+
+## 在截图界面回看历史屏幕
+
+1. 更新后先完成一次截图，再按 **Option+W**（Mac）或 **Alt+W**（Windows）。
+2. 按 **逗号（,）** 回到上一次截图时的完整屏幕。继续按可查看更早的画面。按 **句号（.）** 向前翻，直到回到本次截图。放大镜下方显示历史位置。
+3. 预览会显示当时的选区和标注。按 **Enter**、**⌘C**（Mac）或 **Ctrl+C**（Windows）直接复制原选区。也可以在画面上任意位置拖动，重新框选原始屏幕，新选区不带旧标注。
+
+完整屏幕包含选区外的内容和标注遮盖前的原图，仅保留在本次运行的内存中，最多 8 张，合计不超过 192 MiB。只显示与当前显示器和分辨率匹配的记录。取消的截图不会加入历史。退出软件后清空，升级前的截图无法补回完整屏幕。
+
+在「首选项 → 贴图 → 截图历史」可关闭内存记录或清空历史。即使打开退出时保存，完整屏幕也不会写入历史文件。回看不会自动共享画面，主动复制的选区仍按现有剪贴板共享和历史设置处理。
+
+## Windows 退出截图
+
+默认按 **Esc** 直接退出截图。旧版的「仅 Esc 确认」会在升级时重置一次。要恢复询问，请在「首选项 → 截图 → 退出截图时确认」中重新选择。开启确认后，勾选「下次按 Esc 直接退出」并点「退出」才会关闭询问，点「取消」不会改设置。
 
 ## 截图标注
 
@@ -92,11 +107,11 @@ Mac 应用使用临时签名，未经 Apple 公证。Windows 程序未做发布�
 在 Apple 芯片 Mac 上准备 Xcode 命令行工具、Zig 0.17.1、Go 1.25 或以上及 Python 3。首次构建需要联网获取按哈希校验的 OCR 资源。在仓库根目录执行以下命令，两个参数均使用绝对路径。不同版本使用独立的构建目录。
 
 ```bash
-mkdir -p "$PWD/build/2.1.0" "$PWD/build/packages"
-./scripts/build-sniplink.sh "$PWD/build/2.1.0" "$PWD/build/packages"
+mkdir -p "$PWD/build/2.1.1" "$PWD/build/packages"
+./scripts/build-sniplink.sh "$PWD/build/2.1.1" "$PWD/build/packages"
 ```
 
-本地签名应用在 `build/2.1.0/mac/SnipLink.app`。两份分发包为 `build/packages/SnipLink-macOS-arm64.zip` 和 `build/packages/SnipLink-Windows-x64.zip`。单独执行上游的 `zig build` 只生成截图主程序，运行共享与历史功能需要同一可执行目录中的助手。
+本地签名应用在 `build/2.1.1/mac/SnipLink.app`。两份分发包为 `build/packages/SnipLink-macOS-arm64.zip` 和 `build/packages/SnipLink-Windows-x64.zip`。单独执行上游的 `zig build` 只生成截图主程序，运行共享与历史功能需要同一可执行目录中的助手。
 
 ## 验证
 

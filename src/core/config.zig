@@ -76,6 +76,10 @@ pub const ExitAskMode = enum(i32) {
     esc_only = 1,
     right_only = 2,
     both = 3,
+
+    pub fn default_for(comptime windows: bool) ExitAskMode {
+        return if (windows) .never else .esc_only;
+    }
 };
 
 const record_settings = @import("../record/settings.zig");
@@ -119,7 +123,7 @@ pub const Config = struct {
     file_name_rule: i32 = 0,
     app_name_prefix: bool = false,
     app_title_mode: i32 = 0,
-    exit_ask: ExitAskMode = .esc_only,
+    exit_ask: ExitAskMode = ExitAskMode.default_for(@import("builtin").os.tag == .windows),
     detect_mode: DetectMode = .controls,
     rotate_selection: bool = true,
     remember_tools: bool = true,

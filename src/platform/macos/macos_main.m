@@ -930,6 +930,7 @@ int main(int argc, const char **argv) {
         plat.now_ms = macos_now_ms;
         plat.capture_begin = capture_begin;
         plat.capture_map_cpu = macos_capture_map_cpu;
+        plat.capture_background = macos_capture_background;
         plat.capture_end = capture_end;
         plat.snap_query_async = macos_snap_query_async;
         plat.layer_get = macos_layer_get;
